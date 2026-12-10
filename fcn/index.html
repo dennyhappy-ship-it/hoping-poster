@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FCN 標的監控報告</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="data.js"></script>
+<style>
+:root{--ink:#17222d;--mut:#62707c;--line:#dfe4e8;--bg:#f2f4f6;--navy:#12304a;--gold:#b08a3c;--red:#b83227;--amber:#b86e00;--green:#1d7a52;--soft:#f6f8fa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;font-size:15px;line-height:1.6}
+header.top{background:var(--navy);color:#fff;padding:18px 16px;border-bottom:3px solid var(--gold)}
+header.top h1{margin:0;font-size:20px;letter-spacing:.5px}
+header.top p{margin:4px 0 0;font-size:13px;opacity:.85}
+main{max-width:860px;margin:0 auto;padding:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.card>h2{font-size:16px;margin:0 0 12px;color:var(--navy)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+label{display:block;font-size:12px;color:var(--mut);margin-bottom:3px}
+input,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;font-size:15px;background:#fff;color:var(--ink);font-family:inherit}
+input:focus,select:focus{outline:2px solid var(--navy)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button{border:0;border-radius:8px;padding:11px 18px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
+.pri{background:var(--navy);color:#fff}.sec2{background:#e7ecf0;color:var(--navy)}.gold{background:var(--gold);color:#fff}
+button:disabled{opacity:.5}
+.msg{font-size:13px;color:var(--red);margin-top:8px;min-height:1em}
+.hint{font-size:12px;color:var(--mut);margin-top:10px}
+
+/* ---------- 報告 ---------- */
+#report{background:#fff}
+#report.capture{width:794px}
+.sec{padding:0 2px 14px;background:#fff}
+.rh{background:var(--navy);color:#fff;padding:16px 18px;border-bottom:4px solid var(--gold);display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.rh .t1{font-size:12px;letter-spacing:2px;opacity:.8}
+.rh .t2{font-size:22px;font-weight:700;line-height:1.3}
+.rh .t3{font-size:13px;opacity:.9}
+.rh .r{text-align:right;font-size:12px;opacity:.9;line-height:1.5}
+.rh .pxbig{font-size:24px;font-weight:700;opacity:1}
+.st{font-size:15px;font-weight:700;color:var(--navy);border-left:4px solid var(--gold);padding-left:8px;margin:14px 0 10px}
+.kv{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:12px}
+.kv div{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:7px 8px}
+.kv b{display:block;font-size:14px}
+.kv span{font-size:11px;color:var(--mut)}
+.banner{border-radius:8px;padding:11px 13px;margin-top:12px;font-weight:700;font-size:15px;border:1px solid}
+.banner.ok{background:#e9f5ef;color:var(--green);border-color:#bfe0cf}.banner.warn{background:#fdf3e1;color:var(--amber);border-color:#f0d6a4}.banner.bad{background:#fbeae7;color:var(--red);border-color:#efc3bd}
+.banner small{display:block;font-weight:400;color:var(--ink);margin-top:3px;font-size:13px}
+ul.pts{margin:10px 0 0;padding-left:20px;font-size:13.5px}
+ul.pts li{margin-bottom:3px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:6px 7px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:500;font-size:12px;background:var(--soft)}
+.pos{color:var(--green)}.neg{color:var(--red)}
+.para{font-size:13.5px;margin:0 0 8px}
+.mg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+.mg div{border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+.mg span{font-size:11px;color:var(--mut);display:block}
+.mg b{font-size:14px}
+.mg i{font-style:normal;font-size:11px;margin-left:4px}
+.rbar{display:flex;height:16px;border-radius:4px;overflow:hidden;margin:6px 0 4px}
+.rbar div{height:100%}
+.rleg{font-size:11.5px;color:var(--mut);margin-bottom:8px}
+.rleg b{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 3px 0 8px}
+.ptr{position:relative;height:44px;margin:16px 30px 10px}
+.ptr .ln{position:absolute;left:0;right:0;top:20px;height:5px;background:#d5dde4;border-radius:3px}
+.ptr .m{position:absolute;top:13px;width:2px;height:19px;background:var(--navy)}
+.ptr .m i{position:absolute;left:50%;transform:translateX(-50%);font-style:normal;font-size:10.5px;white-space:nowrap;color:var(--mut)}
+.ptr .m i.up{top:-15px}.ptr .m i.dn{top:21px}
+.ptr .c{position:absolute;top:15px;width:15px;height:15px;border-radius:50%;background:var(--gold);border:2px solid #fff;box-shadow:0 0 0 1.5px var(--gold);transform:translateX(-50%)}
+.ptr .c i{position:absolute;top:-17px;left:50%;transform:translateX(-50%);font-style:normal;font-size:10.5px;font-weight:700;color:var(--gold);white-space:nowrap}
+canvas#ch{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:6px}
+.cap{font-size:11.5px;color:var(--mut);margin:4px 0 10px}
+ol.news{margin:0;padding-left:20px;font-size:13px}
+ol.news li{margin-bottom:5px}
+ol.news a{color:#0d4f86;text-decoration:none}
+ol.news span{color:var(--mut);font-size:11.5px}
+td.cb{background:#fbeae7;color:var(--red);font-weight:700}td.ca{background:#fdf3e1;color:var(--amber);font-weight:700}td.cg{background:#e9f5ef;color:var(--green);font-weight:700}
+.disc{font-size:10.5px;color:var(--mut);border-top:1px solid var(--line);padding-top:8px;line-height:1.55}
+@media(max-width:600px){.grid{grid-template-columns:repeat(2,1fr)}.kv{grid-template-columns:repeat(3,1fr)}.mg{grid-template-columns:repeat(2,1fr)}}
+#report.capture .kv{grid-template-columns:repeat(6,1fr)}#report.capture .mg{grid-template-columns:repeat(4,1fr)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>FCN 標的監控報告</h1>
+  <p>輸入標的與進場價，自動帶入最新收盤價，產出 A4 報告（內部參考使用）</p>
+</header>
+<main>
+  <form class="card" id="f">
+    <h2>商品條件</h2>
+    <div class="grid">
+      <div><label>連結標的（美股代號）</label><input id="tk" list="tkl" placeholder="例：INTC" autocapitalize="characters" autocomplete="off"><datalist id="tkl"></datalist></div>
+      <div><label>進場價（US$）</label><input type="number" step="0.0001" id="entry" inputmode="decimal"></div>
+      <div><label>交易日期</label><input type="date" id="trade"></div>
+      <div><label>最終評價日</label><input type="date" id="final"></div>
+      <div><label>K 履約價 %</label><input type="number" step="0.01" id="k" placeholder="60"></div>
+      <div><label>KI 下限價 %</label><input type="number" step="0.01" id="ki" placeholder="55"></div>
+      <div><label>KO 提前出場 %</label><input type="number" step="0.01" id="ko" placeholder="100"></div>
+      <div id="mpw" hidden><label>現價（此標的尚未收錄，請手動輸入）</label><input type="number" step="0.0001" id="mp" inputmode="decimal"></div>
+    </div>
+    <div class="hint" id="asof"></div>
+    <div class="btns">
+      <button type="submit" class="pri">產生報告</button>
+      <button type="button" class="sec2" id="demo">載入範例</button>
+    </div>
+    <div class="msg" id="msg"></div>
+  </form>
+
+  <div class="card" id="out" hidden>
+    <div id="report"></div>
+    <div class="btns">
+      <button type="button" class="gold" id="img">存成圖片（方便傳 LINE）</button>
+      <button type="button" class="sec2" id="pdf">下載 A4 報告（PDF）</button>
+    </div>
+    <div class="msg" id="pmsg"></div>
+  </div>
+</main>
+
+<script>
+const D=window.FCN_DATA||{t:{}};
+const $=id=>document.getElementById(id);
+const fmt=(n,d=2)=>Number(n).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct=(n,sign)=>(sign&&n>0?"+":"")+fmt(n*100,1)+"%";
+const num=s=>parseFloat(String(s).replace(/[,$%]/g,""));
+const ymd=s=>s?s.replace(/-/g,"/"):"—";
+const RZ={"Strong Buy":"強力買進","Buy":"買進","Hold":"持有","Sell":"賣出","Strong Sell":"強力賣出"};
+const AZ={Maintains:"維持",Reiterates:"重申",Upgrades:"調升評等",Downgrades:"調降評等",Initiates:"首次評等"};
+const MON={Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Aug:8,Sep:9,Oct:10,Nov:11,Dec:12};
+const mdy=s=>{const m=String(s).match(/([A-Z][a-z]{2}) (\d+)(?:, (\d{4}))?/);return m?{m:MON[m[1]],d:+m[2],y:m[3]?+m[3]:null}:null};
+const dz=s=>{const x=mdy(s);return x?(x.y?x.y+"/":"")+x.m+"/"+x.d:s};
+/* 金額：59.89B → 598.9 億 */
+function amt(s,cur){
+  if(!s||s==="n/a"||s==="-")return "—";
+  const m=String(s).match(/^(-?)([\d.,]+)([TBM])$/);if(!m)return s;
+  const v=parseFloat(m[2].replace(/,/g,"")),u=m[3];let out;
+  if(u==="T")out=fmt(v,2)+" 兆";else if(u==="B")out=(v>=1000?fmt(v/1000,2)+" 兆":fmt(v*10,1)+" 億");else out=(v>=100?fmt(v/100,2)+" 億":fmt(v,0)+" 百萬");
+  return m[1]+(cur||"US$")+out;
+}
+const split=s=>{const p=String(s||"").split(" ");return [p[0],p[1]||""]};
+
+/* 下拉選單 */
+Object.keys(D.t).sort().forEach(t=>$("tkl").insertAdjacentHTML("beforeend",`<option value="${t}">${D.t[t].zh}</option>`));
+const ALIAS={GOOGL:"GOOG"};
+const tkv=()=>{const v=$("tk").value.trim().toUpperCase();return ALIAS[v]||v;};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+$("tk").addEventListener("input",()=>{const v=tkv();$("mpw").hidden=!v||!!D.t[v];});
+$("asof").textContent=`股價資料日期：${ymd(D.asof)} 美股收盤（非盤中即時）。已收錄 ${Object.keys(D.t).length} 檔標的可自動帶入現價與研究內容；其他代號需手動輸入現價，且只產出價位計算。`;
+$("demo").onclick=()=>{$("mpw").hidden=true;$("tk").value="INTC";$("entry").value=127.86;$("trade").value="2026-06-15";$("final").value="2026-12-22";$("k").value=60;$("ki").value=55;$("ko").value=100;};
+
+function calc(){
+  const t=tkv();let d=D.t[t];const e=parseFloat($("entry").value);
+  const K=parseFloat($("k").value)/100,KI=parseFloat($("ki").value)/100,KO=parseFloat($("ko").value)/100;
+  if(!/^[A-Z][A-Z.\-]{0,6}$/.test(t))throw "請輸入美股代號（英文字母）。";
+  if(!d){const mp=parseFloat($("mp").value);$("mpw").hidden=false;if(!(mp>0))throw `${t} 尚未收錄，請在「現價」欄手動輸入現價。`;d={manual:true,zh:"",n:"現價為使用者輸入",px:mp,prev:null,w:[],lo20:mp,lo52:mp,loD:"1900-01-01"};}
+  if(!(e>0))throw "請輸入進場價。";
+  if(!(K>0)||!(KI>0)||!(KO>0))throw "請填寫 K、KI、KO（%）。";
+  const c=d.px,r={t,d,e,c,K,KI,KO,perf:c/e-1,kP:e*K,kiP:e*KI,koP:e*KO,td:$("trade").value,fd:$("final").value};
+  /* 期間最低價（估）：交易日後的週收盤、近 20 日低點、52 週低點 */
+  let low=c,why="現價";
+  if(r.td&&!d.manual){
+    const end=new Date(D.asof+"T00:00:00"),tdD=new Date(r.td+"T00:00:00"),n=d.w.length;
+    d.w.forEach((v,i)=>{const dt=new Date(end-(n-1-i)*7*864e5);if(dt>=tdD&&v<low){low=v;why="期間週收盤低點";}});
+    if((end-tdD)/864e5>=28&&d.lo20<low){low=d.lo20;why="近 20 日盤中低點";}
+    if(new Date(d.loD+"T00:00:00")>=tdD&&d.lo52<low){low=d.lo52;why="52 週盤中低點";}
+  }
+  r.low=low;r.lowWhy=why;r.hitNow=c<=r.kiP;r.hit=low<=r.kiP;
+  if(r.fd){const a=new Date(r.fd+"T00:00:00"),n=new Date();n.setHours(0,0,0,0);r.days=Math.round((a-n)/864e5);}else r.days=null;
+  return r;
+}
+
+/* ---------- 各段落 ---------- */
+function secHead(r){
+  const d=r.d,chg=d.prev?d.px/d.prev-1:null,now=new Date();
+  const stamp=now.getFullYear()+"/"+(now.getMonth()+1)+"/"+now.getDate();
+  let b;
+  if(r.hit){
+    const g=r.c/r.kP-1;
+    b=`<div class="banner ${g<0?"bad":"warn"}">KI 狀態：${r.hitNow?"已低於 KI 價":"期間曾觸及 KI 價"}
+    <small>${g<0?`現價低於 K 價 US$${fmt(r.kP)}，需上漲 <b>${pct(r.kP/r.c-1)}</b>（US$${fmt(r.kP-r.c)}）才回到 K 價。`:`現價高於 K 價 US$${fmt(r.kP)} 約 <b>${pct(g)}</b>（US$${fmt(r.c-r.kP)}）。`}${r.hitNow?"":`（判斷依據：${r.lowWhy} US$${fmt(r.low)}，實際以收盤價與條款為準）`}</small></div>`;
+  }else{
+    const room=(r.c-r.kiP)/r.c;
+    b=`<div class="banner ${room<0.1?"warn":"ok"}">KI 狀態：未觸及
+    <small>現價距 KI 價 US$${fmt(r.kiP)} 還有 <b>${pct(room)}</b>（US$${fmt(r.c-r.kiP)}）的下跌空間。</small></div>`;
+  }
+  const koT=r.c>=r.koP?"已達 KO 價":`需漲 ${pct(r.koP/r.c-1)}`,kT=r.c<r.kP?`需漲 ${pct(r.kP/r.c-1)}`:`高於 ${pct(r.c/r.kP-1)}`,kiT=r.c<=r.kiP?`已低於 ${pct(1-r.c/r.kiP)}`:`再跌 ${pct((r.c-r.kiP)/r.c)}`;
+  return `<div class="sec"><div class="rh"><div><div class="t1">FCN 連結標的監控報告｜內部參考使用</div><div class="t2">${esc(r.t)}　${d.zh}</div><div class="t3">${d.n}</div></div>
+  <div class="r"><div class="pxbig">US$${fmt(d.px)}</div>${chg===null?"現價為手動輸入":`${pct(chg,true)}（前一日 ${fmt(d.prev)}）<br>${ymd(D.asof)} 美股收盤`}　｜　製表 ${stamp}</div></div>
+  <div class="kv">
+  <div><span>進場價</span><b>${fmt(r.e)}</b></div><div><span>進場以來</span><b class="${r.perf<0?"neg":"pos"}">${pct(r.perf,true)}</b></div>
+  <div><span>K / KI / KO</span><b style="font-size:12.5px">${fmt(r.K*100,0)} / ${fmt(r.KI*100,0)} / ${fmt(r.KO*100,0)}%</b></div>
+  <div><span>交易日</span><b style="font-size:12.5px">${ymd(r.td)}</b></div><div><span>最終評價日</span><b style="font-size:12.5px">${ymd(r.fd)}</b></div>
+  <div><span>剩餘天數</span><b>${r.days===null?"—":(r.days<0?"已到期":r.days+" 天")}</b></div></div>
+  ${b}
+  <div class="st">一、關鍵價位與距離</div>
+  <table><tr><th>關卡</th><th>價位 (US$)</th><th>與現價差距</th><th>差額 (US$)</th></tr>
+  <tr><td>KO 提前出場 ${fmt(r.KO*100,0)}%</td><td>${fmt(r.koP)}</td><td>${koT}</td><td>${fmt(r.koP-r.c)}</td></tr>
+  <tr><td>K 履約價 ${fmt(r.K*100,0)}%</td><td>${fmt(r.kP)}</td><td>${kT}</td><td>${fmt(r.kP-r.c)}</td></tr>
+  <tr><td>KI 下限價 ${fmt(r.KI*100,0)}%</td><td>${fmt(r.kiP)}</td><td>${kiT}</td><td>${fmt(r.kiP-r.c)}</td></tr></table></div>`;
+}
+
+function secAnalyst(r){
+  const f=r.d.fc,p=f.pt.map(num),[lo,avg,med,hi]=p,up=avg/r.c-1,tot=f.rt.reduce((a,b)=>a+b,0);
+  const cols=["#1d7a52","#7fbf9e","#c9ced3","#e8a39b","#b83227"],names=["強力買進","買進","持有","賣出","強力賣出"];
+  const bull=(f.rt[0]+f.rt[1])/tot;
+  let txt=`共 ${f.n} 位分析師追蹤，綜合評等為「${RZ[f.cons]||f.cons}」，其中 ${fmt(bull*100,0)}% 給予買進以上評等。12 個月平均目標價 US$${fmt(avg)}，較現價 ${pct(up,true)}；目標價區間 US$${fmt(lo)}–${fmt(hi)}，中位數 US$${fmt(med)}。`;
+  if(r.c<lo)txt+=`現價已低於所有分析師中最保守的目標價。`;
+  if(up>0.5)txt+=`目標價與股價的落差偏大，常見於股價短期急跌、分析師尚未全面調整之時，後續目標價是否下修值得留意。`;
+  else if(up<0)txt+=`現價已高於平均目標價，分析師認為的上漲空間有限。`;
+  txt+=` 對照本商品：平均目標價${avg>=r.kP?"高於":"低於"} K 價（US$${fmt(r.kP)}），最低目標價${lo>=r.kiP?"高於":"低於"} KI 價（US$${fmt(r.kiP)}）。`;
+  const x=v=>Math.max(0,Math.min(100,(v-lo)/(hi-lo)*100));
+  const mn=Math.min(lo,r.c),mx=Math.max(hi,r.c),xx=v=>((v-mn)/(mx-mn)*100).toFixed(1);
+  const acts=f.acts.map(a=>{const [dt,firm,rt,ac,pt]=a.split("|");return `<tr><td>${dz(dt)}</td><td style="text-align:left">${firm}</td><td>${RZ[rt]||rt}</td><td>${AZ[ac]||ac}</td><td>${pt==="n/a"?"—":pt}</td></tr>`}).join("");
+  return `<div class="sec"><div class="st">二、分析師評等與目標價</div>
+  <p class="para">${txt}</p>
+  <div class="rbar">${f.rt.map((v,i)=>v?`<div style="width:${v/tot*100}%;background:${cols[i]}"></div>`:"").join("")}</div>
+  <div class="rleg">${f.rt.map((v,i)=>`<b style="background:${cols[i]}"></b>${names[i]} ${v}`).join("")}</div>
+  <div class="ptr"><div class="ln"></div>
+  <div class="m" style="left:${xx(lo)}%"><i class="dn">最低 ${fmt(lo,0)}</i></div>
+  <div class="m" style="left:${xx(avg)}%"><i class="up">平均 ${fmt(avg,0)}</i></div>
+  <div class="m" style="left:${xx(hi)}%"><i class="dn">最高 ${fmt(hi,0)}</i></div>
+  <div class="c" style="left:${xx(r.c)}%"><i>${Math.abs(xx(r.c)-xx(avg))<14?"":"現價 "+fmt(r.c,0)}</i></div></div>
+  <table style="margin-top:14px"><tr><th>日期</th><th style="text-align:left">券商</th><th>評等</th><th>動作</th><th>目標價</th></tr>${acts}</table>
+  <div class="cap">近期券商動態（最新 3 筆）。</div></div>`;
+}
+
+function secFund(r){
+  const s=r.d.st,f=r.d.fc,cur=f.cur;
+  const [rev,revg]=split(s.rev),[ni,nig]=split(s.ni),[eps,epsg]=split(s.eps),[mc]=split(s.mc);
+  const g=x=>x?`<i class="${x.startsWith("-")?"neg":"pos"}">${x}</i>`:"";
+  const cell=(k,v,x)=>`<div><span>${k}</span><b>${v&&v!=="n/a"?v:"—"}</b>${x||""}</div>`;
+  const ed=mdy(s.ed),edD=ed?new Date(ed.y,ed.m-1,ed.d):null,fut=edD&&edD>new Date();
+  const A=f.fy[0].split("|"),E=f.fy[1].split("|");
+  const niNeg=String(ni).startsWith("-");
+  let txt=`近四季營收 ${amt(rev)}${revg?`（年增 ${revg.replace("+","")}）`.replace("年增 -","年減 "):""}，${niNeg?`淨損 ${amt(ni).replace("-","")}，目前仍處於虧損`:`淨利 ${amt(ni)}${nig?`（年增 ${nig.replace("+","")}）`.replace("年增 -","年減 "):""}`}；毛利率 ${s.gm}、營業利益率 ${s.om}、淨利率 ${s.pm}。`;
+  txt+=`自由現金流 ${amt(s.fcf)}${String(s.fcf).startsWith("-")?"，為淨流出":""}`;
+  if(s.cash)txt+=`，帳上現金 ${amt(s.cash)}`;
+  txt+=`、總負債 ${amt(s.debt)}${s.de!=="n/a"?`（負債權益比 ${s.de}${num(s.de)>1?"，槓桿偏高":""}）`:""}。`;
+  txt+=`評價方面，${s.pe!=="n/a"?`本益比 ${s.pe} 倍、`:"因虧損無本益比、"}${s.fpe!=="n/a"?`預估本益比 ${s.fpe} 倍`:"暫無預估本益比"}。`;
+  txt+=`市場預估 ${E[0].replace("FY ","")} 財年營收 ${amt(E[2],cur)}（年增 ${E[3]}）、每股盈餘 ${cur?"":"US$"}${E[4]}${cur?"（"+cur.trim()+"）":""}。`.replace("年增 -","年減 ");
+  txt+=fut?`下次財報預計於 ${dz(s.ed)} 公布，屆時股價波動可能放大。`:`最近一次財報已於 ${dz(s.ed)} 公布。`;
+  const row=(a,lab)=>`<tr><td>${a[0]}（${lab}）</td><td>${amt(a[2],cur)}</td><td>${a[3]||"—"}</td><td>${a[4]||"—"}</td><td>${a[5]&&a[5]!=="-"?a[5]:"—"}</td><td>${a[6]||"—"}</td><td>${amt(a[7],cur)}</td></tr>`;
+  return `<div class="sec"><div class="st">三、基本面與財報數據</div>
+  <p class="para">${txt}</p>
+  <div class="mg">${cell("市值",amt(mc))}${cell("營收（近四季）",amt(rev),g(revg))}${cell("淨利（近四季）",amt(ni),g(nig))}${cell("每股盈餘 EPS",eps,g(epsg))}
+  ${cell("本益比",s.pe)}${cell("預估本益比",s.fpe)}${cell("毛利率",s.gm)}${cell("營業利益率",s.om)}
+  ${cell("淨利率",s.pm)}${cell("自由現金流",amt(s.fcf))}${cell("負債權益比",s.de)}${cell("ROE",s.roe)}</div>
+  <table><tr><th>財年</th><th>營收</th><th>營收年增</th><th>EPS</th><th>EPS 年增</th><th>毛利率</th><th>淨利</th></tr>${row(A,"實際")}${row(E,"市場預估")}</table>
+  <div class="cap">財年截止日：${A[0]} 為 ${dz(A[1])}，${E[0]} 為 ${dz(E[1])}。${cur?"本表金額為"+cur.trim()+"。":""}未來三年營收年複合成長預估 ${s.g3}。</div></div>`;
+}
+
+function secTech(r){
+  const d=r.d,c=r.c;
+  const rel=(v)=>c>=v?`<span class="pos">高於 ${pct(c/v-1)}</span>`:`<span class="neg">低於 ${pct(1-c/v)}</span>`;
+  let trend;
+  if(c<d.ma20&&c<d.ma50&&c<d.ma200)trend="股價同時位於 20 日、50 日與 200 日均線之下，短中長期趨勢皆偏空";
+  else if(c>d.ma20&&c>d.ma50&&c>d.ma200)trend="股價同時站上 20 日、50 日與 200 日均線，短中長期趨勢皆偏多";
+  else if(c>d.ma200)trend="股價仍在 200 日均線之上、長期趨勢未破壞，但短中期均線呈現整理";
+  else trend="股價跌破 200 日均線、長期趨勢轉弱，短線則在均線間震盪";
+  const rs=d.rsi<30?"已進入超賣區（低於 30），短線賣壓沉重、但也常見技術性反彈":d.rsi>70?"已進入超買區（高於 70），短線漲多、留意拉回":d.rsi<45?"處於偏弱區間":d.rsi>55?"處於偏強區間":"處於中性區間";
+  let txt=`${trend}。14 日 RSI 為 ${fmt(d.rsi,1)}，${rs}。近一個月股價${d.c1m>=0?"上漲":"下跌"} ${fmt(Math.abs(d.c1m),1)}%，近三個月${d.c3m>=0?"上漲":"下跌"} ${fmt(Math.abs(d.c3m),1)}%；現價距 52 週高點（US$${fmt(d.hi52)}，${ymd(d.hiD)}）${pct(c/d.hi52-1)}，距 52 週低點（US$${fmt(d.lo52)}，${ymd(d.loD)}）${pct(c/d.lo52-1,true)}。`;
+  txt+=`近 20 個交易日區間為 US$${fmt(d.lo20)}–${fmt(d.hi20)}，低點可視為短線支撐、高點為短線壓力。`;
+  txt+=` 對照本商品：KI 價 US$${fmt(r.kiP)} ${r.kiP<d.lo20?"位於近 20 日低點之下，短線支撐若守住則尚有緩衝":"位於近 20 日低點之上，代表近期股價已觸及或跌破該價位"}；K 價 US$${fmt(r.kP)} ${r.kP>c?"在現價之上":"在現價之下"}。`;
+  return `<div class="sec"><div class="st">四、技術面</div>
+  <canvas id="ch" width="1500" height="560"></canvas>
+  <div class="cap">近一年週收盤價走勢，橫線為本商品的進場價、K 價與 KI 價。${d.tAsof?`技術指標計算至 ${d.tAsof}。`:""}</div>
+  <p class="para">${txt}</p>
+  <table><tr><th>指標</th><th>數值</th><th>現價相對位置</th></tr>
+  <tr><td>20 日均線</td><td>${fmt(d.ma20)}</td><td>${rel(d.ma20)}</td></tr>
+  <tr><td>50 日均線</td><td>${fmt(d.ma50)}</td><td>${rel(d.ma50)}</td></tr>
+  <tr><td>200 日均線</td><td>${fmt(d.ma200)}</td><td>${rel(d.ma200)}</td></tr>
+  <tr><td>14 日 RSI</td><td>${fmt(d.rsi,1)}</td><td>${d.rsi<30?"超賣":d.rsi>70?"超買":"中性"}</td></tr>
+  <tr><td>52 週高點／低點</td><td>${fmt(d.hi52)}／${fmt(d.lo52)}</td><td>距高點 ${pct(c/d.hi52-1)}</td></tr>
+  <tr><td>Beta（波動相對大盤）</td><td>${d.st.beta}</td><td>${num(d.st.beta)>1.5?"波動明顯大於大盤":num(d.st.beta)>1?"波動略大於大盤":"—"}</td></tr></table></div>`;
+}
+
+function secOutlook(r){
+  const d=r.d,f=d.fc,s=d.st,cur=f.cur;if(!d.ex)return "";
+  const [fy,epsS,revS,eg3]=d.ex.split("|"),eps=epsS.split("/").map(num),rv=revS.split("/");
+  const A=f.fy[0].split("|"),E=f.fy[1].split("|"),c=r.c,cu=cur?cur.trim()+" ":"US$";
+  const ed=mdy(s.ed),edD=ed?new Date(ed.y,ed.m-1,ed.d):null,fut=edD&&edD>new Date();
+  const v=x=>x&&x!=="-"?x:"—",ep=x=>x===""||x==="-"||x==null?"—":(num(x)<0?"虧損 "+cu+fmt(Math.abs(num(x))):cu+fmt(num(x)));
+  const rg=num(E[3]),eg=num(E[5]),gmA=num(A[6]),gmE=num(E[6]);
+  let txt=`市場對 ${fy} 財年的共識預估為營收 ${amt(rv[1],cur)}（年增 ${E[3]}）、每股盈餘 ${ep(eps[1])}${E[5]&&E[5]!=="-"?`（年增 ${E[5]}）`:""}；未來三年營收年複合成長預估 ${s.g3}。`.replace(/年增 -/g,"年減 ");
+  txt+=fut?`下次財報預計 ${dz(s.ed)} 公布。`:`最近一次財報已於 ${dz(s.ed)} 公布，以下為財報後的最新預估。`;
+  /* 中長期亮點：由數據自動整理，只列出成立的項目 */
+  const L=[],p=f.pt.map(num),tot=f.rt.reduce((a,b)=>a+b,0),bull=(f.rt[0]+f.rt[1])/tot,up=p[1]/c-1;
+  if(rg>=10)L.push(`成長動能：${fy} 財年營收預估年增 ${E[3]}，未來三年年複合成長預估 ${s.g3}。`);
+  if(eps[1]>0&&eg>=10)L.push(`獲利成長：${fy} 財年每股盈餘預估年增 ${E[5]}${eg>rg&&rg>0?"，成長速度快於營收，顯示獲利能力同步提升":""}。`);
+  else if(eps[1]>0&&num(A[4])<=0)L.push(`轉虧為盈：市場預估 ${fy} 財年每股盈餘轉正至 ${ep(eps[1])}。`);
+  if(gmA&&gmE&&gmE-gmA>=1)L.push(`毛利率改善：預估由 ${A[6]} 提升至 ${E[6]}。`);
+  if(num(s.pm)>=25)L.push(`獲利能力：近四季淨利率 ${s.pm}${num(s.roe)>=20?`、股東權益報酬率 ${s.roe}`:""}，在同業中屬高水準。`);
+  if(s.cash&&s.debt){const u=x=>{const m=String(x).match(/([\d.,]+)([TBM])/);return m?parseFloat(m[1].replace(/,/g,""))*({T:1e3,B:1,M:1e-3}[m[2]]):NaN};if(u(s.cash)>u(s.debt))L.push(`財務體質：帳上現金 ${amt(s.cash)}，高於總負債 ${amt(s.debt)}。`);}
+  if(!String(s.fcf).startsWith("-")&&s.fcf!=="n/a")L.push(`現金流：近四季自由現金流為正，達 ${amt(s.fcf)}。`);
+  if(bull>=0.6&&up>0)L.push(`市場看法：${f.n} 位分析師中有 ${fmt(bull*100,0)}% 給予買進以上評等，平均目標價 US$${fmt(p[1])}，較現價有 ${pct(up)} 空間。`);
+  const hl=d.hl||[];
+  const li=a=>a.map(x=>`<li>${x}</li>`).join("");
+  return `<div class="sec"><div class="st">五、未來展望與亮點</div>
+  <p class="para">${txt}</p>
+  <table><tr><th>項目</th><th>${A[0]}（實際）</th><th>${E[0]}（市場預估）</th><th>預估區間</th></tr>
+  <tr><td>營收</td><td>${amt(A[2],cur)}</td><td>${amt(rv[1],cur)}</td><td>${amt(rv[2],cur)} – ${amt(rv[0],cur)}</td></tr>
+  <tr><td>營收年增率</td><td>${v(A[3])}</td><td>${v(E[3])}</td><td>—</td></tr>
+  <tr><td>每股盈餘 EPS</td><td>${ep(A[4])}</td><td>${ep(eps[1])}</td><td>${fmt(eps[2])} – ${fmt(eps[0])}</td></tr>
+  <tr><td>EPS 年增率</td><td>${v(A[5])}</td><td>${v(E[5])}</td><td>—</td></tr>
+  <tr><td>毛利率</td><td>${v(A[6])}</td><td>${v(E[6])}</td><td>—</td></tr>
+  <tr><td>淨利</td><td>${amt(A[7],cur)}</td><td>${amt(E[7],cur)}</td><td>—</td></tr>
+  <tr><td>未來三年年複合成長預估</td><td colspan="3" style="text-align:right">營收 ${s.g3}　｜　每股盈餘 ${eg3}</td></tr></table>
+  <div class="cap">預估值為分析師共識，預估區間為分析師最低至最高預估。${cur?"本表金額為"+cur.trim()+"。":""}</div>
+  ${hl.length?`<div class="st" style="font-size:13.5px;border:0;padding:0;margin:12px 0 4px">近期亮點</div><ul class="pts" style="margin-top:0">${li(hl)}</ul>`:""}
+  ${L.length?`<div class="st" style="font-size:13.5px;border:0;padding:0;margin:12px 0 4px">中長期亮點</div><ul class="pts" style="margin-top:0">${li(L)}</ul>`:""}
+  <div class="cap" style="margin-top:8px">亮點整理自市場預估與近期公開消息，實際結果可能與預估不同。</div></div>`;
+}
+
+function secNews(r){
+  const n=r.d.news||[];
+  return `<div class="sec"><div class="st">六、近兩週新聞</div>
+  ${n.length?`<ol class="news">${n.map(x=>`<li><a href="${x[3]}" target="_blank" rel="noopener">${x[2]}</a><br><span>${x[0]}　${x[1]}</span></li>`).join("")}</ol>`:`<p class="para">近兩週內無新聞。</p>`}
+</div>`;
+}
+
+function secFoot(r){
+  return `<div class="sec"><div class="disc">※ 本報告資料取自網路公開資源，僅供內部參考使用。<br>
+  資料來源：${r.d.manual?"現價由使用者輸入":`股價取自 Yahoo Finance（${ymd(D.asof)} 美股收盤，非盤中即時）；財務數據、分析師評等與目標價取自 StockAnalysis（S&amp;P Global Market Intelligence、TipRanks）；新聞為各媒體原文連結`}。<br>
+  KI／K／KO 價位以「進場價 × 百分比」計算，KI 是否觸及係依可得價格資料估算；實際條件、觀察方式與結果均以商品說明書及交易確認書為準。本報告不構成任何投資建議或報酬保證；過去績效不代表未來表現。</div></div>`;
+}
+
+function drawChart(r){
+  const cv=$("ch"),g=cv.getContext("2d"),W=cv.width,H=cv.height,w=r.d.w,n=w.length;
+  const L=90,R=170,T=30,B=60,lines=[["進場",r.e,"#62707c"],["K",r.kP,"#b86e00"],["KI",r.kiP,"#b83227"]];
+  let lo=Math.min(...w,r.kiP),hi=Math.max(...w,r.e,r.kP);const pad=(hi-lo)*0.08;lo-=pad;hi+=pad;
+  const X=i=>L+(W-L-R)*i/(n-1),Y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
+  g.fillStyle="#fff";g.fillRect(0,0,W,H);g.font="22px sans-serif";g.textBaseline="middle";
+  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=Y(v);g.strokeStyle="#e6eaee";g.lineWidth=1.5;g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();g.fillStyle="#62707c";g.textAlign="right";g.fillText(fmt(v,v<100?1:0),L-10,y);}
+  const end=new Date(D.asof+"T00:00:00");g.textAlign="center";g.fillStyle="#62707c";
+  [0,Math.round((n-1)/4),Math.round((n-1)/2),Math.round((n-1)*3/4),n-1].forEach(i=>{const dt=new Date(end-(n-1-i)*7*864e5);g.fillText(dt.getFullYear()+"/"+(dt.getMonth()+1),X(i),H-B+28);});
+  if(r.td){const tdD=new Date(r.td+"T00:00:00"),i=(n-1)-(end-tdD)/(7*864e5);if(i>=0&&i<=n-1){g.strokeStyle="#9aa6b1";g.setLineDash([6,6]);g.beginPath();g.moveTo(X(i),T);g.lineTo(X(i),H-B);g.stroke();g.setLineDash([]);g.fillText("交易日",X(i),T-12);}}
+  const grad=g.createLinearGradient(0,T,0,H-B);grad.addColorStop(0,"rgba(18,48,74,.18)");grad.addColorStop(1,"rgba(18,48,74,0)");
+  g.beginPath();w.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.lineTo(X(n-1),H-B);g.lineTo(X(0),H-B);g.closePath();g.fillStyle=grad;g.fill();
+  g.beginPath();w.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.strokeStyle="#12304a";g.lineWidth=4;g.lineJoin="round";g.stroke();
+  const ys=[];g.textAlign="left";g.font="bold 22px sans-serif";
+  lines.sort((a,b)=>b[1]-a[1]).forEach(([nm,v,col])=>{const y=Y(v);g.strokeStyle=col;g.lineWidth=2.5;g.setLineDash([10,7]);g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();g.setLineDash([]);
+    let ly=y;ys.forEach(p=>{if(Math.abs(ly-p)<26)ly=p+26;});ys.push(ly);g.fillStyle=col;g.fillText(nm+" "+fmt(v,v<100?2:1),W-R+10,ly);});
+  g.beginPath();g.arc(X(n-1),Y(w[n-1]),8,0,7);g.fillStyle="#b08a3c";g.fill();g.strokeStyle="#fff";g.lineWidth=3;g.stroke();
+}
+
+$("f").addEventListener("submit",ev=>{
+  ev.preventDefault();$("msg").textContent="";
+  try{const r=calc();$("report").innerHTML=r.d.manual?secHead(r)+`<div class="sec"><p class="para" style="color:var(--mut)">${esc(r.t)} 尚未收錄分析師、基本面、技術面與新聞資料，本報告僅提供價位計算。</p></div>`+secFoot(r):secHead(r)+secAnalyst(r)+secFund(r)+secTech(r)+secOutlook(r)+secNews(r)+secFoot(r);if(!r.d.manual)drawChart(r);
+    $("out").hidden=false;$("out").scrollIntoView({behavior:"smooth",block:"start"});
+  }catch(e){$("msg").textContent=typeof e==="string"?e:"產生報告時發生錯誤，請檢查輸入。";}
+});
+
+/* 存檔：在 Claude 內用其下載功能，放在其他網站時用瀏覽器一般下載 */
+async function saveFile(filename,blob){
+  const dl=window.claude?await window.claude.use("downloads"):null;
+  if(dl)return dl.save({filename,data:blob});
+  const a=document.createElement("a"),u=URL.createObjectURL(blob);a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
+}
+
+/* 圖片：整份報告存成一張 JPG */
+$("img").onclick=async()=>{
+  const btn=$("img"),m=$("pmsg"),rep=$("report");m.textContent="圖片產生中…";btn.disabled=true;
+  try{
+    rep.classList.add("capture");
+    const cv=await html2canvas(rep,{scale:2,backgroundColor:"#ffffff"});
+    rep.classList.remove("capture");
+    const blob=await new Promise(res=>cv.toBlob(res,"image/jpeg",0.92));
+    const d=new Date(),ds=d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0");
+    await saveFile(`FCN_${tkv()}_${ds}.jpg`,blob);
+    m.textContent="";
+  }catch(e){
+    rep.classList.remove("capture");
+    m.textContent=e&&e.code==="declined"?"已取消下載。":"圖片未完成，請再試一次或直接截圖報告區塊。";
+  }finally{btn.disabled=false;}
+};
+
+/* PDF：逐段擷取，避免跨頁切斷 */
+$("pdf").onclick=async()=>{
+  const btn=$("pdf"),m=$("pmsg"),rep=$("report");m.style.color="";m.textContent="報告產生中…";btn.disabled=true;
+  try{
+    rep.classList.add("capture");
+    const {jsPDF}=window.jspdf,pdf=new jsPDF({unit:"mm",format:"a4",orientation:"portrait"});
+    const M=10,W=190,PH=297;let y=M,page=1;
+    for(const s of rep.querySelectorAll(".sec")){
+      const cv=await html2canvas(s,{scale:2,backgroundColor:"#ffffff"});
+      const h=cv.height*W/cv.width;
+      if(y+h>PH-M&&y>M){pdf.addPage();page++;y=M;}
+      pdf.addImage(cv.toDataURL("image/jpeg",0.93),"JPEG",M,y,W,h);y+=h+1;
+    }
+    for(let i=1;i<=page;i++){pdf.setPage(i);pdf.setFontSize(8);pdf.setTextColor(140);pdf.text(i+" / "+page,105,292,{align:"center"});}
+    rep.classList.remove("capture");
+    const d=new Date(),ds=d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0");
+    await saveFile(`FCN_${tkv()}_${ds}.pdf`,pdf.output("blob"));
+    m.textContent="";
+  }catch(e){
+    rep.classList.remove("capture");m.style.color="";
+    m.textContent=e&&e.code==="declined"?"已取消下載。":"下載未完成，請再試一次或直接截圖報告區塊。";
+  }finally{btn.disabled=false;}
+};
+</script>
+</body>
+</html>
