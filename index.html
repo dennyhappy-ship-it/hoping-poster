@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>和平分行 賀報產生器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  :root { --red:#b3121b; --dark:#7a0a10; --gold:#e8b84a; --ink:#222; --bg:#f6f1ea; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:linear-gradient(90deg,var(--dark),var(--red)); color:#fff; padding:14px 20px; }
+  header h1 { margin:0; font-size:20px; letter-spacing:1px; }
+  header p { margin:4px 0 0; font-size:13px; opacity:.85; }
+  main { display:grid; grid-template-columns:minmax(320px,440px) 1fr; gap:20px; padding:20px; max-width:1200px; margin:0 auto; }
+  @media (max-width:860px){ main { grid-template-columns:1fr; } }
+  .card { background:#fff; border-radius:12px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,.08); margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 12px; color:var(--dark); }
+  label { display:block; font-size:13px; margin:10px 0 4px; color:#555; }
+  input[type=text] { width:100%; padding:9px 10px; border:1px solid #ccc; border-radius:8px; font-size:15px; font-family:inherit; }
+  input[type=file] { font-size:13px; }
+  .row { display:grid; grid-template-columns:1fr 1.3fr 1fr 32px; gap:6px; margin-bottom:6px; align-items:center; }
+  .row input { padding:7px 8px; font-size:14px; }
+  .row.active input { border-color:var(--red); background:#fff7f2; }
+  .row-head { display:grid; grid-template-columns:1fr 1.3fr 1fr 32px; gap:6px; font-size:12px; color:#888; margin-bottom:4px; }
+  button { font-family:inherit; cursor:pointer; border-radius:8px; border:none; font-size:14px; padding:9px 14px; }
+  .btn-main { background:var(--red); color:#fff; font-weight:700; }
+  .btn-sub { background:#f1e4d0; color:var(--dark); }
+  .btn-x { background:#eee; color:#999; padding:6px 0; width:32px; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .hint { font-size:12px; color:#888; margin-top:6px; line-height:1.6; }
+  .preview { text-align:center; }
+  canvas { width:100%; max-width:480px; height:auto; border-radius:10px; box-shadow:0 4px 18px rgba(0,0,0,.2); }
+  .nav { display:flex; justify-content:center; gap:10px; align-items:center; margin:12px 0; font-size:14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>和平分行 賀報產生器</h1>
+  <p>輸入姓名、商品、收益，每人自動產生一張紅金直式賀報，可下載 PNG</p>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <h2>① 基本設定</h2>
+      <label>單位名稱（金色橫幅）</label>
+      <input type="text" id="org" value="和平分行">
+      <label>主標題</label>
+      <input type="text" id="title" value="2027 開門紅">
+      <label>副標語</label>
+      <input type="text" id="slogan" value="齊心衝刺 · 目標一億">
+      <label>團體照（建議橫式）</label>
+      <input type="file" id="photo" accept="image/*">
+      <label>徽章／Logo（選填，建議去背 PNG）</label>
+      <input type="file" id="logo" accept="image/*">
+      <div class="btns"><button class="btn-sub" id="clearImg">清除已存圖片</button></div>
+      <p class="hint">照片只存在您這台電腦的瀏覽器裡，不會上傳到網路。下次打開同一個瀏覽器會自動帶入。</p>
+    </div>
+
+    <div class="card">
+      <h2>② 名單（每人一張）</h2>
+      <div class="row-head"><span>姓名</span><span>商品</span><span>收益</span><span></span></div>
+      <div id="rows"></div>
+      <div class="btns">
+        <button class="btn-sub" id="addRow">＋ 新增一人</button>
+      </div>
+      <p class="hint">收益照您輸入的文字顯示，例如「120萬」「NT$1,200,000」。</p>
+    </div>
+  </section>
+
+  <section class="preview">
+    <div class="card">
+      <h2>③ 預覽與下載</h2>
+      <div class="nav">
+        <button class="btn-sub" id="prev">◀</button>
+        <span id="counter">1 / 1</span>
+        <button class="btn-sub" id="next">▶</button>
+      </div>
+      <canvas id="cv" width="1080" height="1920"></canvas>
+      <div class="btns" style="justify-content:center">
+        <button class="btn-main" id="dlOne">下載這一張</button>
+        <button class="btn-sub" id="dlAll">全部下載</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const W = 1080, H = 1920;
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const SANS = '"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
+const SERIF = '"Noto Serif TC","PingFang TC","Microsoft JhengHei",serif';
+
+let people = [{ name:'王小明', product:'外幣保單', amount:'120萬' }];
+let current = 0;
+let photoImg = null, logoImg = null;
+
+/* ---------- 本機儲存（失敗就略過） ---------- */
+function save(key, val){ try { localStorage.setItem(key, val); } catch(e){} }
+function load(key){ try { return localStorage.getItem(key); } catch(e){ return null; } }
+function remove(key){ try { localStorage.removeItem(key); } catch(e){} }
+
+function loadImage(src){
+  return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+}
+// 縮圖後存，避免超過瀏覽器容量
+function shrink(img, max){
+  const s = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/png');
+}
+function bindUpload(id, key, setter){
+  document.getElementById(id).addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const url = URL.createObjectURL(f);
+    const img = await loadImage(url);
+    const data = shrink(img, key === 'hp_logo' ? 600 : 1600);
+    save(key, data);
+    setter(await loadImage(data));
+    draw();
+  });
+}
+bindUpload('photo', 'hp_photo', i => photoImg = i);
+bindUpload('logo', 'hp_logo', i => logoImg = i);
+document.getElementById('clearImg').onclick = () => {
+  remove('hp_photo'); remove('hp_logo'); photoImg = logoImg = null;
+  document.getElementById('photo').value = ''; document.getElementById('logo').value = '';
+  draw();
+};
+
+/* ---------- 名單 ---------- */
+function renderRows(){
+  const box = document.getElementById('rows');
+  box.innerHTML = '';
+  people.forEach((p, i) => {
+    const r = document.createElement('div');
+    r.className = 'row' + (i === current ? ' active' : '');
+    ['name','product','amount'].forEach(k => {
+      const inp = document.createElement('input');
+      inp.type = 'text'; inp.value = p[k];
+      inp.oninput = () => { p[k] = inp.value; current = i; persist(); draw(); };
+      inp.onfocus = () => { if (current !== i){ current = i; markActive(); draw(); } };
+      r.appendChild(inp);
+    });
+    const x = document.createElement('button');
+    x.className = 'btn-x'; x.textContent = '✕';
+    x.onclick = () => { if (people.length === 1) return; people.splice(i,1); current = Math.min(current, people.length-1); persist(); renderRows(); draw(); };
+    r.appendChild(x);
+    box.appendChild(r);
+  });
+  updateCounter();
+}
+function markActive(){
+  [...document.querySelectorAll('#rows .row')].forEach((r,i) => r.classList.toggle('active', i === current));
+  updateCounter();
+}
+function updateCounter(){ document.getElementById('counter').textContent = (current+1) + ' / ' + people.length; }
+function persist(){
+  save('hp_people', JSON.stringify(people));
+  save('hp_settings', JSON.stringify({ org:val('org'), title:val('title'), slogan:val('slogan') }));
+}
+document.getElementById('addRow').onclick = () => { people.push({name:'',product:'',amount:''}); current = people.length-1; persist(); renderRows(); draw(); };
+document.getElementById('prev').onclick = () => { current = (current - 1 + people.length) % people.length; markActive(); draw(); };
+document.getElementById('next').onclick = () => { current = (current + 1) % people.length; markActive(); draw(); };
+['org','title','slogan'].forEach(id => document.getElementById(id).addEventListener('input', () => { persist(); draw(); }));
+const val = id => document.getElementById(id).value.trim();
+
+/* ---------- 繪圖小工具 ---------- */
+function goldGrad(x0,y0,x1,y1){
+  const g = ctx.createLinearGradient(x0,y0,x1,y1);
+  g.addColorStop(0,'#fff1b8'); g.addColorStop(.35,'#f2c75c'); g.addColorStop(.65,'#c9902a'); g.addColorStop(1,'#f7d77a');
+  return g;
+}
+function roundRect(x,y,w,h,r){
+  ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+}
+function fitText(text, maxW, size, font, weight){
+  let s = size;
+  do { ctx.font = `${weight} ${s}px ${font}`; s -= 2; } while (ctx.measureText(text).width > maxW && s > 20);
+}
+function lantern(cx, top, s){
+  ctx.save();
+  ctx.strokeStyle = '#d9a640'; ctx.lineWidth = 3*s;
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, top); ctx.stroke();
+  ctx.fillStyle = goldGrad(cx-30*s, 0, cx+30*s, 0);
+  ctx.fillRect(cx-28*s, top, 56*s, 16*s);
+  const body = ctx.createRadialGradient(cx-20*s, top+70*s, 10*s, cx, top+85*s, 90*s);
+  body.addColorStop(0,'#ff5a4a'); body.addColorStop(1,'#a50d14');
+  ctx.fillStyle = body;
+  ctx.beginPath(); ctx.ellipse(cx, top+86*s, 72*s, 70*s, 0, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,215,120,.55)'; ctx.lineWidth = 2*s;
+  [-40,0,40].forEach(dx => { ctx.beginPath(); ctx.ellipse(cx, top+86*s, Math.abs(dx)*s || 1, 70*s, 0, 0, Math.PI*2); ctx.stroke(); });
+  ctx.fillStyle = goldGrad(cx-30*s, 0, cx+30*s, 0);
+  ctx.fillRect(cx-28*s, top+150*s, 56*s, 16*s);
+  ctx.fillStyle = '#ffd36b'; ctx.font = `900 ${48*s}px ${SERIF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('福', cx, top+88*s);
+  ctx.strokeStyle = '#e8b84a'; ctx.lineWidth = 2*s;
+  for (let i=-3;i<=3;i++){ ctx.beginPath(); ctx.moveTo(cx+i*4*s, top+166*s); ctx.lineTo(cx+i*5*s, top+230*s); ctx.stroke(); }
+  ctx.restore();
+}
+function ingot(cx, cy, s){
+  ctx.save();
+  ctx.fillStyle = goldGrad(cx-90*s, cy-50*s, cx+90*s, cy+40*s);
+  ctx.beginPath();
+  ctx.moveTo(cx-95*s, cy-30*s);
+  ctx.quadraticCurveTo(cx-60*s, cy-8*s, cx, cy-10*s);
+  ctx.quadraticCurveTo(cx+60*s, cy-8*s, cx+95*s, cy-30*s);
+  ctx.quadraticCurveTo(cx+80*s, cy+40*s, cx, cy+42*s);
+  ctx.quadraticCurveTo(cx-80*s, cy+40*s, cx-95*s, cy-30*s);
+  ctx.fill();
+  ctx.fillStyle = goldGrad(cx-40*s, cy-60*s, cx+40*s, cy);
+  ctx.beginPath(); ctx.ellipse(cx, cy-16*s, 40*s, 34*s, 0, Math.PI, 0); ctx.fill();
+  ctx.strokeStyle = 'rgba(140,90,10,.5)'; ctx.lineWidth = 2*s;
+  ctx.beginPath(); ctx.ellipse(cx, cy-16*s, 40*s, 34*s, 0, Math.PI, 0); ctx.stroke();
+  ctx.restore();
+}
+function trophy(cx, top, s){
+  ctx.save();
+  const g = goldGrad(cx-80*s, top, cx+80*s, top+220*s);
+  ctx.fillStyle = g; ctx.strokeStyle = g; ctx.lineWidth = 12*s;
+  ctx.beginPath(); ctx.arc(cx-78*s, top+50*s, 32*s, Math.PI*0.5, Math.PI*1.5); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx+78*s, top+50*s, 32*s, -Math.PI*0.5, Math.PI*0.5); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx-80*s, top); ctx.lineTo(cx+80*s, top);
+  ctx.quadraticCurveTo(cx+78*s, top+120*s, cx+14*s, top+140*s);
+  ctx.lineTo(cx+14*s, top+175*s); ctx.lineTo(cx-14*s, top+175*s); ctx.lineTo(cx-14*s, top+140*s);
+  ctx.quadraticCurveTo(cx-78*s, top+120*s, cx-80*s, top);
+  ctx.fill();
+  roundRect(cx-55*s, top+175*s, 110*s, 22*s, 4*s); ctx.fill();
+  roundRect(cx-70*s, top+197*s, 140*s, 30*s, 6*s); ctx.fill();
+  ctx.fillStyle = '#a50d14'; ctx.font = `900 ${56*s}px ${SERIF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('1', cx, top+62*s);
+  ctx.restore();
+}
+
+/* ---------- 主繪圖 ---------- */
+function drawPoster(p){
+  ctx.clearRect(0,0,W,H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+
+  // 背景
+  const bg = ctx.createRadialGradient(W/2, 650, 100, W/2, 900, 1300);
+  bg.addColorStop(0,'#e0222b'); bg.addColorStop(.6,'#b3121b'); bg.addColorStop(1,'#6e070c');
+  ctx.fillStyle = bg; ctx.fillRect(0,0,W,H);
+
+  // 背景雲紋點綴
+  ctx.save(); ctx.globalAlpha = .08; ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 3;
+  for (let y=80; y<H; y+=160) for (let x=(y/160%2)*90; x<W; x+=180){
+    ctx.beginPath(); ctx.arc(x, y, 34, Math.PI, 0); ctx.arc(x+34, y, 17, Math.PI, 0); ctx.stroke();
+  }
+  ctx.restore();
+
+  // 金框
+  ctx.strokeStyle = goldGrad(0,0,W,H); ctx.lineWidth = 10;
+  roundRect(28, 28, W-56, H-56, 24); ctx.stroke();
+  ctx.lineWidth = 3; roundRect(46, 46, W-92, H-92, 18); ctx.stroke();
+
+  // 燈籠
+  lantern(150, 50, 1); lantern(W-150, 50, 1);
+
+  // Logo + 單位金色橫幅
+  const org = val('org') || '和平分行';
+  const bannerY = 110, bannerH = 110;
+  let bannerW = 560;
+  if (logoImg){
+    const lh = 120, lw = logoImg.width * lh / logoImg.height;
+    ctx.drawImage(logoImg, W/2 - lw/2, bannerY - 70, lw, lh);
+  }
+  const by = logoImg ? bannerY + 70 : bannerY;
+  ctx.fillStyle = goldGrad(W/2-bannerW/2, by, W/2+bannerW/2, by+bannerH);
+  ctx.beginPath();
+  ctx.moveTo(W/2-bannerW/2-40, by); ctx.lineTo(W/2+bannerW/2+40, by);
+  ctx.lineTo(W/2+bannerW/2, by+bannerH/2); ctx.lineTo(W/2+bannerW/2+40, by+bannerH);
+  ctx.lineTo(W/2-bannerW/2-40, by+bannerH); ctx.lineTo(W/2-bannerW/2, by+bannerH/2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#8a0a10';
+  fitText(org, bannerW-40, 68, SERIF, 900);
+  ctx.textBaseline = 'middle'; ctx.fillText(org, W/2, by+bannerH/2+4);
+
+  // 主標題
+  const title = val('title') || '2027 開門紅';
+  const ty = by + bannerH + 150;
+  fitText(title, W-160, 150, SERIF, 900);
+  ctx.lineWidth = 14; ctx.strokeStyle = '#6e070c'; ctx.strokeText(title, W/2, ty);
+  ctx.fillStyle = goldGrad(0, ty-80, 0, ty+80); ctx.fillText(title, W/2, ty);
+
+  // 副標語
+  const slogan = val('slogan');
+  if (slogan){ ctx.fillStyle = '#ffe3a0'; fitText(slogan, W-240, 46, SANS, 700); ctx.fillText(slogan, W/2, ty + 105); }
+
+  // 團體照
+  const px = 110, py = ty + 165, pw = W-220, ph = 560;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 30;
+  ctx.fillStyle = goldGrad(px, py, px+pw, py+ph); roundRect(px-12, py-12, pw+24, ph+24, 22); ctx.fill();
+  ctx.restore();
+  ctx.save(); roundRect(px, py, pw, ph, 14); ctx.clip();
+  if (photoImg){
+    const s = Math.max(pw/photoImg.width, ph/photoImg.height);
+    const iw = photoImg.width*s, ih = photoImg.height*s;
+    ctx.drawImage(photoImg, px+(pw-iw)/2, py+(ph-ih)/2, iw, ih);
+  } else {
+    ctx.fillStyle = '#7a0a10'; ctx.fillRect(px, py, pw, ph);
+    ctx.fillStyle = 'rgba(255,220,150,.7)'; ctx.font = `700 40px ${SANS}`;
+    ctx.fillText('請在左側上傳團體照', W/2, py+ph/2);
+  }
+  ctx.restore();
+
+  // 獎盃與元寶
+  const iy = py + ph + 40;
+  ingot(200, iy + 190, .95); ingot(W-200, iy + 190, .95);
+  trophy(W/2, iy - 10, .8);
+
+  // 姓名商品白卡
+  const cy = iy + 210, ch = 260;
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 20;
+  ctx.fillStyle = '#fffaf0'; roundRect(110, cy, W-220, ch, 24); ctx.fill(); ctx.restore();
+  ctx.strokeStyle = goldGrad(110, cy, W-110, cy+ch); ctx.lineWidth = 6; roundRect(110, cy, W-220, ch, 24); ctx.stroke();
+  ctx.fillStyle = '#111'; ctx.textBaseline = 'middle';
+  fitText(p.name || '姓名', W-300, 110, SERIF, 900); ctx.fillText(p.name || '姓名', W/2, cy + 95);
+  ctx.fillStyle = '#222';
+  fitText(p.product || '商品', W-300, 62, SANS, 700); ctx.fillText(p.product || '商品', W/2, cy + 195);
+
+  // 收益大金字
+  const amt = p.amount || '0';
+  const ay = cy + ch + 160;
+  fitText(amt, W-140, 230, SERIF, 900);
+  ctx.lineWidth = 18; ctx.strokeStyle = '#5a050a'; ctx.strokeText(amt, W/2, ay);
+  ctx.fillStyle = goldGrad(0, ay-110, 0, ay+110); ctx.fillText(amt, W/2, ay);
+
+  ctx.textBaseline = 'alphabetic';
+}
+function draw(){ drawPoster(people[current] || {}); }
+
+/* ---------- 下載 ---------- */
+function fileName(p, i){ return `賀報_${(p.name || '未命名' + (i+1)).replace(/[\\/:*?"<>|]/g,'')}.png`; }
+function download(i){
+  return new Promise(ok => {
+    drawPoster(people[i]);
+    cv.toBlob(b => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = fileName(people[i], i);
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => { URL.revokeObjectURL(a.href); ok(); }, 400);
+    }, 'image/png');
+  });
+}
+document.getElementById('dlOne').onclick = () => download(current).then(draw);
+document.getElementById('dlAll').onclick = async () => {
+  for (let i=0; i<people.length; i++) await download(i);
+  draw();
+};
+
+/* ---------- 啟動 ---------- */
+(async () => {
+  const sp = load('hp_people'); if (sp){ try { const v = JSON.parse(sp); if (Array.isArray(v) && v.length) people = v; } catch(e){} }
+  const ss = load('hp_settings'); if (ss){ try { const v = JSON.parse(ss); ['org','title','slogan'].forEach(k => { if (v[k]) document.getElementById(k).value = v[k]; }); } catch(e){} }
+  const ph = load('hp_photo'); if (ph) photoImg = await loadImage(ph).catch(() => null);
+  const lg = load('hp_logo'); if (lg) logoImg = await loadImage(lg).catch(() => null);
+  renderRows();
+  try { await document.fonts.load(`900 100px "Noto Serif TC"`); await document.fonts.ready; } catch(e){}
+  draw();
+})();
+</script>
+</body>
+</html>
