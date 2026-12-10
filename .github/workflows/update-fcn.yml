@@ -1,0 +1,41 @@
+name: 每日更新 FCN 資料
+
+on:
+  schedule:
+    # 美股收盤後：UTC 21:40（台灣早上 05:40），週一到週五
+    - cron: "40 21 * * 1-5"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "fcn/update_data.py"
+      - ".github/workflows/update-fcn.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-fcn
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 抓取最新股價與新聞
+        run: python fcn/update_data.py
+      - name: 有變動就存回
+        run: |
+          git config user.name "fcn-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add fcn/base.json fcn/data.js
+          if git diff --cached --quiet; then
+            echo "資料沒有變動"
+          else
+            git commit -m "每日更新 FCN 資料 $(date -u +%F)"
+            git push
+          fi
