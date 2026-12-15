@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>保費融資 IRR 試算</title>
+<style>
+:root{--b:#1F4E78;--light:#DDEBF7;--g:#70AD47;--grey:#A5A5A5;--yel:#FFF8E1;--line:#D9D9D9;--bg:#F4F6F8;--red:#C00000}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif;background:var(--bg);color:#222}
+header{background:var(--b);color:#fff;padding:14px 24px}
+header h1{margin:0;font-size:20px}
+header p{margin:3px 0 0;font-size:12px;opacity:.85}
+main{max-width:1240px;margin:0 auto;padding:18px}
+section{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 10px;color:var(--b)}
+.grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
+textarea{width:100%;height:170px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;padding:8px;border:1px solid #bbb;border-radius:6px;background:var(--yel)}
+.form{display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center}
+.form label{font-size:14px;font-weight:600;text-align:right}
+input,select{padding:7px;border:1px solid #bbb;border-radius:4px;font-size:14px;background:var(--yel);font-family:inherit;width:100%}
+.hint{font-size:12px;color:#666;line-height:1.7}
+.ok{color:#2E7D32;font-weight:600}
+.warn{color:var(--red);font-weight:600}
+button{font-size:14px;padding:7px 14px;border:1px solid var(--b);background:#fff;color:var(--b);border-radius:4px;cursor:pointer;font-family:inherit}
+button.primary{background:var(--b);color:#fff}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.card{border-radius:6px;overflow:hidden;text-align:center;border:1px solid var(--light)}
+.card span{display:block;background:var(--b);color:#fff;font-size:13px;padding:5px}
+.card b{display:block;background:var(--light);color:var(--b);font-size:24px;padding:8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid var(--line);padding:5px 7px;font-size:13px;text-align:right;white-space:nowrap}
+th{background:var(--b);color:#fff;text-align:center;font-weight:600}
+td.l{text-align:left}
+td.c{text-align:center}
+tr.key td{background:#F7FBFF}
+.neg{color:var(--red)}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+.chart h3{font-size:14px;margin:0 0 4px;color:var(--b)}
+.legend{font-size:12px;color:#444;display:flex;gap:14px;justify-content:center;margin-top:2px}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:4px}
+.foot{font-size:11.5px;color:#555;line-height:1.7;margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+@media (max-width:860px){.grid2,.charts{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,1fr)}}
+@media print{
+  @page{size:A4 landscape;margin:9mm}
+  .noprint{display:none!important}
+  body{background:#fff} main{padding:0;max-width:none}
+  section{border:none;padding:0;margin:0 0 8px}
+  th,td{font-size:10px;padding:3px 4px}
+  .card b{font-size:18px}
+  .pagebreak{page-break-before:always}
+}
+</style>
+</head>
+<body>
+<header class="noprint">
+  <h1>保費融資 IRR 試算</h1>
+  <p>貼上建議書每年數值，即時算出融資／一般投保的解約 IRR 與身故保障倍數。資料只在本機瀏覽器計算，不會上傳。</p>
+</header>
+<main>
+
+<section class="noprint">
+  <div class="grid2">
+    <div>
+      <h2>一、貼上建議書數值</h2>
+      <textarea id="paste" placeholder="從 Excel 複製後貼上，每列一個年度，例如：&#10;1	50	1,072,106	1,757,580	768,900&#10;2	51	1,119,970	1,489,591	949,200&#10;…"></textarea>
+      <div class="hint">
+        欄位順序（用 Tab 或空白分隔，標題列會自動略過）：<br>
+        ・5 欄：保單年度｜年齡｜總計保單現金價值｜總計身故保障｜可貸金額<br>
+        ・4 欄：保單年度｜總計保單現金價值｜總計身故保障｜可貸金額<br>
+        ・3 欄：保單年度｜總計保單現金價值｜總計身故保障<br>
+        ＊用「保費融資 Excel 優化」檔時，直接複製「融資IRR」頁的 A–E 欄即可。
+      </div>
+      <div class="toolbar"><span id="parseMsg" class="hint"></span><button id="clearPaste">清空</button></div>
+    </div>
+    <div>
+      <h2>二、融資條件</h2>
+      <div class="form">
+        <label for="prem">實繳保費（美元）</label><input id="prem" type="number" min="0" step="any" placeholder="例：1245413">
+        <label for="ratio">融資成數（%）</label><input id="ratio" type="number" min="0" max="100" step="0.1" value="64">
+        <label for="rate">借款年利率（%）</label><input id="rate" type="number" min="0" max="20" step="0.01" value="2.6">
+        <label for="mode">利息處理方式</label>
+        <select id="mode">
+          <option value="simple">到期一次扣（單利）</option>
+          <option value="comp">到期一次扣（複利）</option>
+          <option value="each">每年自付利息</option>
+        </select>
+      </div>
+      <p class="hint" style="margin-top:10px">恆美傳世：融資 64%（自備 36%）　美添增富：融資 68%（自備 32%）</p>
+    </div>
+  </div>
+</section>
+
+<section id="report">
+  <div class="toolbar noprint" style="margin:0 0 12px">
+    <button id="printBtn" class="primary">下載 PDF／列印</button>
+    <span class="hint">列印視窗選「另存為 PDF」即可，A4 橫向。</span>
+  </div>
+  <h2 style="font-size:22px;text-align:center;margin-bottom:4px">保費融資規劃｜效益一覽</h2>
+  <div id="sub" class="hint" style="text-align:center;margin-bottom:12px"></div>
+  <div class="cards" id="cards"></div>
+  <div class="charts">
+    <div class="chart"><h3>解約報酬率（IRR）</h3><div id="c1"></div>
+      <div class="legend"><span><i style="background:var(--b)"></i>保費融資</span><span><i style="background:var(--grey)"></i>一般投保</span></div></div>
+    <div class="chart"><h3>身故保障倍數</h3><div id="c2"></div>
+      <div class="legend"><span><i style="background:var(--g)"></i>保費融資</span><span><i style="background:var(--grey)"></i>一般投保</span></div></div>
+  </div>
+  <div class="scroll" style="margin-top:14px" id="keyTbl"></div>
+  <div class="foot" id="note1"></div>
+
+  <div class="pagebreak"></div>
+  <h2 style="margin-top:16px">逐年明細（美元）</h2>
+  <div class="scroll" id="detail"></div>
+  <div class="foot">計算說明：借款＝實繳保費×融資成數；自備款＝實繳保費−借款。解約淨領回＝總計保單現金價值−借款應還金額（單利：本金×(1+利率×年數)；複利：本金×(1+利率)^年數；每年自付利息：還本金，IRR 含每年利息支出）。解約 IRR（融資）以自備款為投入；一般投保以實繳保費為投入。身故保障倍數：保費融資＝（身故保障−借款應還金額）÷自備款，一般投保＝身故保障÷實繳保費。數值依建議書假設宣告利率試算，非保證，宣告利率會隨保險公司公告變動。</div>
+</section>
+</main>
+
+<script>
+const KEY = "financing-irr-v1";
+const KEYYRS = [1,3,5,10,15,20,30];
+const CHYRS = [3,5,10,15,20,25,30];
+const $ = id => document.getElementById(id);
+const num = v => { const n = parseFloat(String(v).replace(/[,\s$]/g,"")); return isFinite(n) ? n : NaN; };
+const fmt = n => isFinite(n) ? Math.round(n).toLocaleString("en-US") : "-";
+const pct = n => isFinite(n) ? (n*100).toFixed(2) + "%" : "-";
+const mul = n => isFinite(n) ? n.toFixed(2) + " 倍" : "-";
+
+function load(){ try{ return JSON.parse(localStorage.getItem(KEY)) || {}; }catch(e){ return {}; } }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify({paste:$("paste").value,prem:$("prem").value,ratio:$("ratio").value,rate:$("rate").value,mode:$("mode").value})); }catch(e){} }
+
+function parse(text){
+  const rows = [];
+  text.split(/\r?\n/).forEach(line => {
+    const cells = line.trim().split(/\t|\s{2,}|\s(?=[-\d])/).map(s => s.trim()).filter(s => s !== "");
+    const nums = cells.map(num);
+    if (!nums.length || nums.some(v => isNaN(v))) return;   // 標題或空白列
+    let y, age = null, cv, db, loan = null;
+    if (nums.length >= 5){ [y, age, cv, db, loan] = nums; }
+    else if (nums.length === 4){ [y, cv, db, loan] = nums; }
+    else if (nums.length === 3){ [y, cv, db] = nums; }
+    else return;
+    if (!Number.isInteger(y) || y < 1 || y > 120) return;
+    rows.push({y, age, cv, db, loan});
+  });
+  const seen = new Map(); rows.forEach(r => seen.set(r.y, r));
+  return [...seen.values()].sort((a,b) => a.y - b.y);
+}
+
+function rate(n, pmt, pv, fv){  // 與 Excel RATE 相同定義：pv + pmt*... + fv = 0
+  const f = r => r === 0 ? pv + pmt*n + fv : pv*Math.pow(1+r,n) + pmt*(Math.pow(1+r,n)-1)/r + fv;
+  let lo = -0.99, hi = 1, flo = f(lo), fhi = f(hi);
+  if (flo * fhi > 0) return NaN;
+  for (let i = 0; i < 200; i++){ const mid = (lo+hi)/2, fm = f(mid); if (flo*fm <= 0){ hi = mid; } else { lo = mid; flo = fm; } }
+  return (lo+hi)/2;
+}
+
+function compute(){
+  const rows = parse($("paste").value);
+  const P = num($("prem").value), ratio = num($("ratio").value)/100, r = num($("rate").value)/100, mode = $("mode").value;
+  const msg = $("parseMsg");
+  msg.innerHTML = rows.length ? `<span class="ok">已讀取 ${rows.length} 個年度（第 ${rows[0].y}–${rows[rows.length-1].y} 年）</span>` : `<span class="warn">尚未讀到資料</span>`;
+  if (!rows.length || !(P > 0) || isNaN(ratio) || isNaN(r)) return {ok:false, rows};
+  const L = Math.round(P*ratio), E = P - L, I = Math.round(L*r);
+  const out = rows.map(x => {
+    const n = x.y;
+    const owe = mode === "each" ? L : mode === "comp" ? Math.round(L*Math.pow(1+r,n)) : Math.round(L*(1+r*n));
+    const paid = mode === "each" ? I*n : 0;
+    const net = x.cv - owe;
+    let irrF;
+    if (mode === "each") irrF = rate(n, -I, -E, net);
+    else irrF = net > 0 && E > 0 ? Math.pow(net/E, 1/n) - 1 : NaN;
+    const irrN = x.cv > 0 ? Math.pow(x.cv/P, 1/n) - 1 : NaN;
+    const dnet = x.db - owe;
+    const mF = E > 0 ? dnet/E : NaN, mN = x.db/P;
+    let warn = "";
+    if (net <= 0) warn = "解約淨額為負";
+    else if (x.loan && owe > x.loan) warn = "借款應還高於可貸金額";
+    return {...x, owe, paid, net, irrF, irrN, dnet, mF, mN, warn};
+  });
+  return {ok:true, rows:out, P, L, E, I, r, ratio, mode};
+}
+
+function lineChart(el, pts, fmtv, c1, c2){
+  const W = 560, H = 290, pl = 54, pr = 18, pt = 26, pb = 34;
+  const vals = pts.flatMap(p => [p.a, p.b]).filter(isFinite);
+  if (!vals.length){ el.innerHTML = '<div class="hint" style="padding:30px;text-align:center">資料不足</div>'; return; }
+  let mn = Math.min(0, ...vals), mx = Math.max(...vals);
+  const span = (mx - mn) || 1; mx += span*0.15; mn -= mn < 0 ? span*0.1 : 0;
+  const step = (() => { const raw = (mx-mn)/5, p = Math.pow(10, Math.floor(Math.log10(raw))); return [1,2,2.5,5,10].map(k=>k*p).find(s => s >= raw); })();
+  mn = Math.floor(mn/step)*step; mx = Math.ceil(mx/step)*step;
+  const X = i => pl + (i + 0.5) * (W - pl - pr) / pts.length;
+  const Y = v => pt + (mx - v) / (mx - mn) * (H - pt - pb);
+  let s = "";
+  for (let v = mn; v <= mx + step/2; v += step){
+    s += `<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${Math.abs(v)<1e-9?'#999':'#E5E5E5'}"/>`;
+    s += `<text x="${pl-6}" y="${Y(v)+4}" font-size="11" text-anchor="end" fill="#666">${fmtv(v,true)}</text>`;
+  }
+  pts.forEach((p,i) => s += `<text x="${X(i)}" y="${H-12}" font-size="12" text-anchor="middle" fill="#333">第${p.y}年</text>`);
+  const path = (key, col) => {
+    let d = "", started = false;
+    pts.forEach((p,i) => { if (!isFinite(p[key])) { started = false; return; } d += (started ? "L" : "M") + X(i) + " " + Y(p[key]) + " "; started = true; });
+    return `<path d="${d}" fill="none" stroke="${col}" stroke-width="3"/>` +
+      pts.map((p,i) => isFinite(p[key]) ? `<circle cx="${X(i)}" cy="${Y(p[key])}" r="4.5" fill="${col}"/>` : "").join("");
+  };
+  s += path("b", c2) + path("a", c1);
+  pts.forEach((p,i) => {   // 標籤：較高的線放上方、較低的放下方，避免重疊
+    const aUp = !isFinite(p.b) || p.a >= p.b;
+    if (isFinite(p.a)) s += `<text x="${X(i)}" y="${Y(p.a) + (aUp ? -9 : 17)}" font-size="11.5" font-weight="700" text-anchor="middle" fill="${c1}">${fmtv(p.a)}</text>`;
+    if (isFinite(p.b)) s += `<text x="${X(i)}" y="${Y(p.b) + (aUp ? 17 : -9)}" font-size="11" text-anchor="middle" fill="#777">${fmtv(p.b)}</text>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img">${s}</svg>`;
+}
+
+function render(){
+  save();
+  const D = compute();
+  if (!D.ok){
+    $("sub").textContent = "請貼上建議書數值並填入實繳保費";
+    ["cards","c1","c2","keyTbl","detail","note1"].forEach(id => $(id).innerHTML = "");
+    return;
+  }
+  const modeTxt = {simple:"到期一次扣（單利）", comp:"到期一次扣（複利）", each:"每年自付利息"}[D.mode];
+  $("sub").textContent = `實繳保費 ${fmt(D.P)} 美元｜融資 ${(D.ratio*100).toFixed(1).replace(/\.0$/,"")}%｜借款年利率 ${(D.r*100).toFixed(2).replace(/0$/,"")}%｜${modeTxt}`;
+  const at = y => D.rows.find(x => x.y === y);
+  const y10 = at(10);
+  $("cards").innerHTML = `
+    <div class="card"><span>借款金額（美元）</span><b>${fmt(D.L)}</b></div>
+    <div class="card"><span>客戶自備款（美元）</span><b>${fmt(D.E)}</b></div>
+    <div class="card"><span>第 10 年解約 IRR（融資）</span><b>${y10 ? pct(y10.irrF) : "-"}</b></div>
+    <div class="card"><span>第 10 年身故保障倍數（融資）</span><b>${y10 ? mul(y10.mF) : "-"}</b></div>`;
+  const cp = CHYRS.map(y => ({y, r: at(y)})).filter(o => o.r);
+  lineChart($("c1"), cp.map(o => ({y:o.y, a:o.r.irrF, b:o.r.irrN})), (v,ax) => (v*100).toFixed(ax?0:1) + "%", "#1F4E78", "#A5A5A5");
+  lineChart($("c2"), cp.map(o => ({y:o.y, a:o.r.mF, b:o.r.mN})), (v,ax) => v.toFixed(ax?1:2) + "倍", "#70AD47", "#A5A5A5");
+
+  const ky = KEYYRS.filter(y => at(y));
+  const cell = (v, f) => `<td class="${isFinite(v) && v < 0 ? "neg" : ""}">${f(v)}</td>`;
+  $("keyTbl").innerHTML = `<table>
+    <tr><th style="text-align:left">保單年度</th>${ky.map(y=>`<th>第${y}年</th>`).join("")}</tr>
+    <tr class="key"><td class="l">解約 IRR｜保費融資</td>${ky.map(y=>cell(at(y).irrF,pct)).join("")}</tr>
+    <tr><td class="l">解約 IRR｜一般投保</td>${ky.map(y=>cell(at(y).irrN,pct)).join("")}</tr>
+    <tr class="key"><td class="l">身故保障倍數｜保費融資</td>${ky.map(y=>cell(at(y).mF,mul)).join("")}</tr>
+    <tr><td class="l">身故保障倍數｜一般投保</td>${ky.map(y=>cell(at(y).mN,mul)).join("")}</tr></table>`;
+  $("note1").textContent = "＊圖表自第 3 年起；前幾年提前解約報酬可能為負，詳見下表。數值依建議書假設宣告利率試算，非保證。";
+
+  const hasAge = D.rows.some(x => x.age != null), hasLoan = D.rows.some(x => x.loan != null);
+  $("detail").innerHTML = `<table>
+    <tr><th>年度</th>${hasAge?"<th>年齡</th>":""}<th>總計保單<br>現金價值</th><th>總計<br>身故保障</th>${hasLoan?"<th>可貸金額</th>":""}<th>借款<br>應還金額</th>${D.mode==="each"?"<th>累計已付<br>利息</th>":""}<th>解約<br>淨領回</th><th>解約 IRR<br>（融資）</th><th>解約 IRR<br>（一般）</th><th>身故淨額</th><th>保障倍數<br>（融資）</th><th>保障倍數<br>（一般）</th><th>提醒</th></tr>
+    ${D.rows.map(x => `<tr${KEYYRS.includes(x.y)?' class="key"':""}><td class="c">${x.y}</td>${hasAge?`<td class="c">${x.age ?? ""}</td>`:""}<td>${fmt(x.cv)}</td><td>${fmt(x.db)}</td>${hasLoan?`<td>${fmt(x.loan)}</td>`:""}<td>${fmt(x.owe)}</td>${D.mode==="each"?`<td>${fmt(x.paid)}</td>`:""}${cell(x.net,fmt)}${cell(x.irrF,pct)}${cell(x.irrN,pct)}<td>${fmt(x.dnet)}</td><td>${mul(x.mF)}</td><td>${mul(x.mN)}</td><td class="l ${x.warn?"warn":""}">${x.warn}</td></tr>`).join("")}
+  </table>`;
+}
+
+const s0 = load();
+["paste","prem","ratio","rate","mode"].forEach(id => { if (s0[id] != null) $(id).value = s0[id]; $(id).addEventListener("input", render); $(id).addEventListener("change", render); });
+$("clearPaste").addEventListener("click", () => { $("paste").value = ""; render(); });
+$("printBtn").addEventListener("click", () => window.print());
+render();
+</script>
+</body>
+</html>
