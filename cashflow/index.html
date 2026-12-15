@@ -5,61 +5,95 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>配息現金流試算</title>
 <style>
-:root{--g1:#1F4E78;--g2:#70AD47;--line:#D9D9D9;--bg:#F5F7FA;--tot:#E2EFDA}
+:root{--g:#1E5631;--acc:#70AD47;--light:#E2EFDA;--yel:#FFF8E1;--line:#D9D9D9;--bg:#F4F6F3;--red:#C00000}
 *{box-sizing:border-box}
 body{margin:0;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif;background:var(--bg);color:#222}
-header{background:var(--g1);color:#fff;padding:16px 24px}
+header{background:var(--g);color:#fff;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 header h1{margin:0;font-size:20px}
-header p{margin:4px 0 0;font-size:13px;opacity:.85}
-main{max-width:1320px;margin:0 auto;padding:20px}
+header p{margin:2px 0 0;font-size:12px;opacity:.85}
+main{max-width:1320px;margin:0 auto;padding:18px}
 section{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
-h2{font-size:16px;margin:0 0 12px;color:var(--g1)}
+h2{font-size:16px;margin:0 0 12px;color:var(--g)}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%}
-th,td{border:1px solid var(--line);padding:6px 8px;font-size:14px;text-align:center;white-space:nowrap;vertical-align:top}
-th{background:var(--g1);color:#fff;font-weight:600}
-input[type=text],input[type=number],select{width:100%;padding:6px;border:1px solid #bbb;border-radius:4px;font-size:14px;background:#fff;min-width:90px}
-.name-in{min-width:160px}
-.hint{font-size:12px;color:#666;margin-top:4px;text-align:left}
-.months{display:grid;grid-template-columns:repeat(4,auto);gap:4px 10px;text-align:left;font-size:13px}
-.months label{white-space:nowrap}
-button{font-size:14px;padding:6px 12px;border:1px solid var(--g1);background:#fff;color:var(--g1);border-radius:4px;cursor:pointer}
-button.primary{background:var(--g1);color:#fff}
+th,td{border:1px solid var(--line);padding:6px 8px;font-size:14px;text-align:center;white-space:nowrap;vertical-align:middle}
+th{background:var(--g);color:#fff;font-weight:600}
+input,select{padding:6px;border:1px solid #bbb;border-radius:4px;font-size:14px;background:var(--yel);font-family:inherit}
+td input,td select{width:100%;min-width:80px}
+.w-name{min-width:150px}
+.info{display:grid;grid-template-columns:repeat(4,minmax(160px,1fr));gap:10px}
+.info label{font-size:13px;color:#555;display:flex;flex-direction:column;gap:4px}
+.fx{display:flex;flex-wrap:wrap;gap:10px}
+.fx label{display:flex;align-items:center;gap:6px;font-size:14px;background:#fafafa;border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+.fx input{width:100px}
+.fx .need{border-color:var(--red)}
+.hint{font-size:12px;color:#666}
+.warn{color:var(--red);font-size:13px;font-weight:600}
+.ok{color:#2E7D32;font-weight:600}
+button{font-size:14px;padding:7px 14px;border:1px solid var(--g);background:#fff;color:var(--g);border-radius:4px;cursor:pointer;font-family:inherit}
+button.primary{background:var(--g);color:#fff}
 button:hover{opacity:.85}
-.cards{display:flex;gap:12px;flex-wrap:wrap}
-.card{flex:1;min-width:200px;border:1px solid var(--line);border-radius:8px;padding:12px;background:#fff}
-.card span{font-size:13px;color:#555}
-.card b{display:block;font-size:22px;color:var(--g1);margin-top:4px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--g);border-radius:6px;overflow:hidden}
+.seg button{border:none;border-radius:0;padding:7px 18px}
+.seg button.on{background:var(--g);color:#fff}
+.report-head{text-align:center;border-bottom:3px solid var(--g);padding-bottom:10px;margin-bottom:14px}
+.report-head h2{font-size:26px;margin:0}
+.report-head div{color:#444;font-size:14px;margin-top:4px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.card{border-radius:6px;overflow:hidden;text-align:center;border:1px solid var(--light)}
+.card span{display:block;background:var(--g);color:#fff;font-size:13px;padding:5px}
+.card b{display:block;background:var(--light);color:var(--g);font-size:26px;padding:8px}
+.strip td{font-weight:700}
 .num{text-align:right!important}
-tr.total td{font-weight:700;background:var(--tot)}
-.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.empty{color:#888;padding:20px;text-align:center}
-.note{font-size:12px;color:#666;line-height:1.7;margin-top:8px}
-.warn{color:#C00000;font-size:13px;margin-top:6px}
-svg text{font-family:inherit}
-@media print{ .noprint{display:none!important} body{background:#fff} section{border:none} }
+tr.total td{font-weight:700;background:var(--light);color:var(--g)}
+tr.cum td{color:#555;background:#F7F7F7;font-weight:600}
+.note{font-size:12px;color:#666;line-height:1.7;margin-top:10px}
+.disc{font-size:11.5px;color:#555;line-height:1.7;margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+@media (max-width:800px){.info,.cards{grid-template-columns:repeat(2,1fr)}}
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  .noprint{display:none!important}
+  body{background:#fff}
+  main{padding:0;max-width:none}
+  section{border:none;padding:0;margin:0}
+  th,td{font-size:11px;padding:4px 5px}
+  .card b{font-size:20px}
+  .pagebreak{page-break-before:always}
+}
 </style>
 </head>
 <body>
-<header>
-  <h1>配息現金流試算</h1>
-  <p>輸入商品、投入金額與年化配息率，自動產生 12 個月的預估現金流。</p>
+<header class="noprint">
+  <div>
+    <h1>配息現金流試算</h1>
+    <p>多幣別輸入、自行輸入匯率，現金流可切換折合台幣／美金</p>
+  </div>
+  <div class="toolbar" style="margin:0">
+    <button id="saveFile">儲存客戶檔</button>
+    <button id="loadFile">開啟客戶檔</button>
+    <input type="file" id="fileIn" accept=".json" hidden>
+  </div>
 </header>
 <main>
 
 <section class="noprint">
-  <h2>一、商品輸入</h2>
+  <h2>一、客戶資料</h2>
+  <div class="info">
+    <label>客戶名稱<input id="client" placeholder="例：王小明"></label>
+    <label>理財專員<input id="advisor" list="advList" placeholder="選擇或輸入"></label>
+    <label>分行<input id="branch" value="和平分行"></label>
+    <label>製作日期<input id="date" type="date"></label>
+  </div>
+  <datalist id="advList"><option>麟翔</option><option>鈞淳</option><option>沛霖</option><option>振敏</option><option>志鴻</option></datalist>
+</section>
+
+<section class="noprint">
+  <h2>二、商品輸入</h2>
   <div class="scroll">
     <table>
       <thead>
-        <tr>
-          <th>商品名稱</th>
-          <th>投入金額 (USD)</th>
-          <th>年化配息率 (%)</th>
-          <th>配息頻率</th>
-          <th>配息月份</th>
-          <th></th>
-        </tr>
+        <tr><th>商品名稱</th><th>幣別</th><th>投入金額（原幣）</th><th>年化配息率 (%)</th><th>配息頻率</th><th>配息月份</th><th>檢查</th><th></th></tr>
       </thead>
       <tbody id="inputBody"></tbody>
     </table>
@@ -68,261 +102,354 @@ svg text{font-family:inherit}
     <button id="addRow" class="primary">＋ 新增商品</button>
     <button id="clearAll">清空全部</button>
   </div>
-  <p class="note">
-    計算規則：年配息總額 = 投入金額 × 年化配息率，平均分攤到該商品的各個配息月。<br>
-    例如：月配 ÷ 12 期，季配 ÷ 4 期，半年配 ÷ 2 期，年配 ÷ 1 期，指定月份則依勾選的月數平均分攤。
-  </p>
+  <p class="note">年配息 = 投入金額 × 年化配息率，平均分攤到各配息月。季配首次配息月選 1–3、半年配選 1–6；指定月份可直接勾選。</p>
 </section>
 
-<section>
-  <h2>二、預估現金流</h2>
-  <div id="summary" class="cards"></div>
-  <div id="chartWrap" style="margin-top:16px"></div>
-  <div class="scroll" style="margin-top:16px" id="outWrap"></div>
-  <div class="toolbar noprint">
-    <button id="exportCsv">下載 CSV（可用 Excel 開啟）</button>
-    <button id="printBtn">列印 / 存成 PDF</button>
+<section class="noprint">
+  <h2>三、參考匯率（1 單位外幣 = 多少台幣）</h2>
+  <div class="fx" id="fxBox"></div>
+  <div class="toolbar">
+    <label class="hint" style="display:flex;align-items:center;gap:6px">匯率基準日 <input type="date" id="fxDate"></label>
+    <span id="fxMsg" class="hint"></span>
   </div>
-  <p class="note">本工具為試算用途，配息率為假設值，實際配息以商品公告為準，不代表獲利或配息保證。</p>
+  <p class="note">只會列出有用到的幣別；切換成「折合美金」時需要填 USD 匯率。TWD 固定為 1。</p>
 </section>
 
+<section id="report">
+  <div class="toolbar noprint" style="margin:0 0 14px">
+    <span class="hint">現金流顯示幣別：</span>
+    <div class="seg"><button data-cur="TWD" class="on">折合台幣</button><button data-cur="USD">折合美金</button></div>
+    <button id="printBtn">列印／存成 PDF</button>
+    <button id="exportCsv">下載 CSV</button>
+  </div>
+
+  <div class="report-head">
+    <h2 style="color:var(--g)">預估配息現金流規劃</h2>
+    <div id="headLine"></div>
+  </div>
+  <div id="globalWarn" class="warn" style="margin-bottom:10px"></div>
+  <div class="cards" id="cards"></div>
+
+  <div class="scroll" style="margin-top:14px"><table class="strip" id="strip"></table></div>
+  <div class="hint" style="margin-top:4px">＊顏色越深代表該月配息越多</div>
+
+  <div id="chartWrap" style="margin-top:12px"></div>
+
+  <div class="pagebreak"></div>
+  <h2 style="margin-top:18px">預估現金流明細</h2>
+  <div class="scroll" id="detailWrap"></div>
+
+  <div class="disc" id="fxLine"></div>
+  <div class="disc">【重要聲明】本表依假設之年化配息率與參考匯率試算，僅供規劃參考，不代表未來實際配息或報酬之保證。基金配息來源可能為本金，實際配息金額、頻率與發放日以各商品公告為準；外幣商品另有匯率風險，折合金額將隨匯率變動。投資前請詳閱商品說明書及風險預告書。</div>
+</section>
 </main>
 
 <script>
-const MONTHS = ["1月","2月","3月","4月","5月","6月","7月","8月","9月","10月","11月","12月"];
-const FREQ = { m:"月配", q:"季配", h:"半年配", a:"年配", c:"指定月份" };
-const FREQ_OPTS = { q:3, h:6, a:12 }; // 首次配息月可選範圍
-const STORAGE_KEY = "cashflow-rows-v1";
+const KEY = "cashflow-v2";
+const CURS = ["TWD","USD","HKD","JPY","EUR","GBP","AUD","CNY","NZD","CAD","ZAR","SGD"];
+const FREQ = {m:"月配", q:"季配", h:"半年配", a:"年配", c:"指定月份"};
+const STEP = {q:3, h:6, a:12};
+const M = [1,2,3,4,5,6,7,8,9,10,11,12];
 
-let rows = loadRows();
+const today = () => new Date().toISOString().slice(0,10);
+const newRow = (d={}) => Object.assign({id:String(Date.now()+Math.random()), name:"", cur:"USD", amount:"", rate:"", freq:"m", start:1, custom:[]}, d);
 
-function newRow(d = {}) {
-  return Object.assign({ id: String(Date.now() + Math.random()), name:"", amount:"", rate:"", freq:"m", start:1, custom:[] }, d);
+let S = load();
+function blank(){ return {client:"", advisor:"", branch:"和平分行", date:today(), fxDate:"", show:"TWD", fx:{}, rows:[newRow()]}; }
+function load(){
+  try{ const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.rows)) return normalize(s); }catch(e){}
+  return blank();
 }
-
-function loadRows() {
-  try {
-    const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (Array.isArray(s) && s.length) return s.map(r => newRow(r));
-  } catch (e) {}
-  return [newRow()];
+function normalize(s){
+  const b = blank(); s = Object.assign(b, s);
+  s.rows = (s.rows.length ? s.rows : [{}]).map(r => newRow(r));
+  s.fx = s.fx || {};
+  return s;
 }
-function saveRows() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(rows)); } catch (e) {}
-}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 
-// 依頻率算出配息月份（1–12）
-function payMonths(r) {
-  if (r.freq === "m") return [1,2,3,4,5,6,7,8,9,10,11,12];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+const fmt = n => Math.round(n) === 0 ? "-" : Math.round(n).toLocaleString("en-US");
+const fx = c => c === "TWD" ? 1 : num(S.fx[c]);
+
+function months(r){
+  if (r.freq === "m") return M.slice();
   if (r.freq === "c") return r.custom.slice().sort((a,b)=>a-b);
-  const k = r.freq === "q" ? 3 : r.freq === "h" ? 6 : 12;
-  const out = [];
+  const k = STEP[r.freq], out = [];
   for (let m = r.start; m <= 12; m += k) out.push(m);
   return out;
 }
-
-function timingText(r) {
-  const ms = payMonths(r);
-  if (!ms.length) return "未選月份";
-  return ms.map(m => m + "月").join("、");
+function monthsText(r){
+  if (r.freq === "m") return "每月";
+  const ms = months(r); return ms.length ? ms.join(",") + "月" : "";
+}
+function check(r){
+  const filled = r.name.trim() || num(r.amount) > 0;
+  if (!filled) return "";
+  if (!r.name.trim()) return "請填商品名稱";
+  if (num(r.amount) <= 0) return "請填投入金額";
+  if (r.rate === "" ) return "請填配息率";
+  if (!r.cur) return "請選幣別";
+  if (fx(r.cur) <= 0) return `請填 ${r.cur} 匯率`;
+  if (r.freq === "q" && r.start > 3) return "季配首次月請選 1–3";
+  if (r.freq === "h" && r.start > 6) return "半年配首次月請選 1–6";
+  if (r.freq === "c" && !r.custom.length) return "請勾選配息月";
+  if (num(r.rate) > 12) return "配息率偏高，請確認";
+  return "✓";
 }
 
-function escapeHtml(s) {
-  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/* ---------- 輸入區 ---------- */
+function curOptions(sel){
+  const list = CURS.includes(sel) || !sel ? CURS : [...CURS, sel];
+  return list.map(c => `<option ${c===sel?"selected":""}>${c}</option>`).join("") + `<option value="__other">其他…</option>`;
 }
-
-function timingCell(r) {
-  if (r.freq === "m") return `<div>每月配息</div>`;
-  if (r.freq === "c") {
-    const boxes = MONTHS.map((lab, i) => {
-      const m = i + 1;
-      const chk = r.custom.includes(m) ? "checked" : "";
-      return `<label><input type="checkbox" data-f="custom" data-m="${m}" ${chk}> ${m}月</label>`;
-    }).join("");
-    return `<div class="months">${boxes}</div><div class="hint">已選：${escapeHtml(timingText(r))}</div>`;
+function monthCell(r){
+  if (r.freq === "m") return `<span class="hint">每月配息</span>`;
+  if (r.freq === "c"){
+    return `<div style="display:grid;grid-template-columns:repeat(6,auto);gap:2px 8px;font-size:13px;text-align:left">` +
+      M.map(m => `<label><input type="checkbox" data-f="custom" data-m="${m}" ${r.custom.includes(m)?"checked":""} style="width:auto;min-width:0"> ${m}月</label>`).join("") + `</div>`;
   }
-  const max = FREQ_OPTS[r.freq];
-  const opts = Array.from({length:max}, (_, i) => i + 1)
-    .map(m => `<option value="${m}" ${m === r.start ? "selected" : ""}>${m}月</option>`).join("");
-  const label = r.freq === "a" ? "配息月" : "首次配息月";
-  return `<div>${label}</div><select data-f="start">${opts}</select><div class="hint">配息：${escapeHtml(timingText(r))}</div>`;
+  const max = STEP[r.freq];
+  const opts = Array.from({length:max},(_,i)=>i+1).map(m=>`<option value="${m}" ${m===r.start?"selected":""}>${m}月</option>`).join("");
+  return `<div style="display:flex;align-items:center;gap:6px"><span class="hint">${r.freq==="a"?"配息月":"首次"}</span><select data-f="start" style="min-width:70px">${opts}</select><span class="hint">${esc(monthsText(r))}</span></div>`;
+}
+function checkCell(r){
+  const c = check(r); if (!c) return "";
+  return c === "✓" ? `<span class="ok">✓</span>` : `<span class="warn">${esc(c)}</span>`;
+}
+function renderInputs(){
+  document.getElementById("inputBody").innerHTML = S.rows.map(r => `
+    <tr data-id="${r.id}">
+      <td><input class="w-name" data-f="name" value="${esc(r.name)}" placeholder="例：聯博美收"></td>
+      <td><select data-f="cur">${curOptions(r.cur)}</select></td>
+      <td><input type="number" min="0" step="any" data-f="amount" value="${esc(r.amount)}" placeholder="10000"></td>
+      <td><input type="number" min="0" max="30" step="0.01" data-f="rate" value="${esc(r.rate)}" placeholder="6"></td>
+      <td><select data-f="freq">${Object.entries(FREQ).map(([k,v])=>`<option value="${k}" ${k===r.freq?"selected":""}>${v}</option>`).join("")}</select></td>
+      <td style="text-align:left">${monthCell(r)}</td>
+      <td class="chk">${checkCell(r)}</td>
+      <td><button data-del>刪除</button></td>
+    </tr>`).join("");
+}
+function refreshChecks(){
+  document.querySelectorAll("#inputBody tr").forEach(tr => {
+    const r = S.rows.find(x => x.id === tr.dataset.id);
+    if (r) tr.querySelector(".chk").innerHTML = checkCell(r);
+  });
 }
 
-function renderInputs() {
-  const body = document.getElementById("inputBody");
-  body.innerHTML = rows.map(r => {
-    const freqOpts = Object.entries(FREQ).map(([k,v]) =>
-      `<option value="${k}" ${k === r.freq ? "selected" : ""}>${v}</option>`).join("");
-    return `
-      <tr data-id="${r.id}">
-        <td><input type="text" class="name-in" data-f="name" value="${escapeHtml(r.name)}" placeholder="例：聯博美收"></td>
-        <td><input type="number" min="0" step="any" data-f="amount" value="${escapeHtml(r.amount)}" placeholder="10000"></td>
-        <td><input type="number" min="0" step="0.01" data-f="rate" value="${escapeHtml(r.rate)}" placeholder="6"></td>
-        <td><select data-f="freq">${freqOpts}</select></td>
-        <td style="text-align:left">${timingCell(r)}</td>
-        <td><button data-del>刪除</button></td>
-      </tr>`;
-  }).join("");
+/* ---------- 匯率區 ---------- */
+function usedCurs(){
+  const set = new Set(S.rows.filter(r => r.name.trim() || num(r.amount) > 0).map(r => r.cur).filter(c => c && c !== "TWD"));
+  if (S.show === "USD") set.add("USD");
+  return [...set];
+}
+function renderFx(){
+  const box = document.getElementById("fxBox");
+  const list = usedCurs();
+  const focused = document.activeElement && document.activeElement.dataset.fx;
+  box.innerHTML = list.length ? list.map(c => `
+    <label class="${fx(c) > 0 ? "" : "need"}">1 ${c} =
+      <input type="number" min="0" step="any" data-fx="${c}" value="${esc(S.fx[c] ?? "")}" placeholder="匯率"> TWD
+    </label>`).join("") : `<span class="hint">目前都是台幣商品，不需要匯率。</span>`;
+  if (focused){ const el = box.querySelector(`[data-fx="${focused}"]`); if (el){ el.focus(); const v = el.value; el.value = ""; el.value = v; } }
+  document.getElementById("fxDate").value = S.fxDate || "";
+  let msg = "";
+  if (list.length && !S.fxDate) msg = "⚠ 請填匯率基準日";
+  else if (S.fxDate && (Date.now() - new Date(S.fxDate)) / 864e5 > 7) msg = "⚠ 匯率基準日已超過 7 天，建議更新";
+  const el = document.getElementById("fxMsg"); el.textContent = msg; el.className = msg ? "warn" : "hint";
 }
 
-const fmt = n => n === 0 ? "-" : Math.round(n).toLocaleString("en-US");
-
-function calc() {
-  const active = rows.filter(r => (parseFloat(r.amount) || 0) > 0);
+/* ---------- 計算與報表 ---------- */
+function compute(){
+  const show = S.show, showFx = fx(show);   // 1 顯示幣 = showFx 台幣
+  const items = [];
   const cols = Array(12).fill(0);
   let principal = 0, annual = 0;
-  const detail = active.map(r => {
-    const amt = parseFloat(r.amount) || 0;
-    const rate = parseFloat(r.rate) || 0;
-    const ms = payMonths(r);
-    const yr = amt * rate / 100;
+  S.rows.forEach(r => {
+    if (check(r) === "" ) return;
+    const rate = fx(r.cur), ok = rate > 0 && showFx > 0;
+    const conv = ok ? rate / showFx : 0;
+    const ms = months(r);
+    const yr = num(r.amount) * num(r.rate) / 100 * conv;
     const per = ms.length ? yr / ms.length : 0;
     const cells = Array(12).fill(0);
     ms.forEach(m => { cells[m-1] = per; cols[m-1] += per; });
-    principal += amt; annual += yr;
-    return { r, amt, rate, ms, yr, per, cells };
+    const p = num(r.amount) * conv;
+    principal += p; annual += yr;
+    items.push({r, p, yr, cells, ok, rateFx: rate});
   });
-
-  renderSummary(principal, annual);
-  renderChart(cols);
-  renderTable(detail, cols, annual);
-  saveRows();
+  return {show, showFx, items, cols, principal, annual};
 }
 
-function renderSummary(principal, annual) {
-  document.getElementById("summary").innerHTML = `
-    <div class="card"><span>投入總額 (USD)</span><b>${fmt(principal)}</b></div>
-    <div class="card"><span>預估年配息總額 (USD)</span><b>${fmt(annual)}</b></div>
-    <div class="card"><span>平均每月配息 (USD)</span><b>${fmt(annual / 12)}</b></div>
-    <div class="card"><span>加權年化配息率</span><b>${principal ? (annual / principal * 100).toFixed(2) : "0.00"}%</b></div>`;
+function renderReport(){
+  const D = compute(), u = D.show === "TWD" ? "新台幣" : "美金";
+  const sym = D.show === "TWD" ? "NT$" : "US$";
+  const d = S.date ? S.date.replace(/-/g,"/") : "";
+  document.getElementById("headLine").textContent =
+    `客戶：${S.client || "＿＿＿＿"}　　理財專員：${S.advisor || "＿＿"}　　${S.branch || ""}　　製作日期：${d}`;
+
+  const warns = [];
+  if (D.show === "USD" && D.showFx <= 0) warns.push("請先在「參考匯率」填 USD 匯率，才能折合美金。");
+  const bad = D.items.filter(i => !i.ok).map(i => i.r.name || "未命名");
+  if (bad.length && D.showFx > 0) warns.push(`以下商品未填匯率，未計入：${bad.join("、")}`);
+  document.getElementById("globalWarn").innerHTML = warns.map(esc).join("<br>");
+
+  document.getElementById("cards").innerHTML = `
+    <div class="card"><span>投入總額（${u}）</span><b>${fmt(D.principal)}</b></div>
+    <div class="card"><span>預估年配息（${u}）</span><b>${fmt(D.annual)}</b></div>
+    <div class="card"><span>平均每月配息（${u}）</span><b>${fmt(D.annual/12)}</b></div>
+    <div class="card"><span>加權年化配息率</span><b>${D.principal ? (D.annual/D.principal*100).toFixed(2) : "0.00"}%</b></div>`;
+
+  const max = Math.max(0, ...D.cols);
+  const heat = v => { if (!max || !v) return "#fff"; const t = v / max; const mix = (a,b)=>Math.round(a+(b-a)*t);
+    return `rgb(${mix(255,169)},${mix(255,208)},${mix(255,142)})`; };
+  document.getElementById("strip").innerHTML =
+    `<tr><th>月份</th>${M.map(m=>`<th>${m}月</th>`).join("")}</tr>
+     <tr><td style="background:var(--light)">配息（${u}）</td>${D.cols.map(v=>`<td style="background:${heat(v)}">${fmt(v)}</td>`).join("")}</tr>`;
+
+  renderChart(D.cols, u);
+  renderDetail(D, sym);
+
+  const fxUsed = [...new Set(D.items.map(i => i.r.cur).concat(D.show === "USD" ? ["USD"] : []))].filter(c => c !== "TWD");
+  document.getElementById("fxLine").textContent =
+    (fxUsed.length ? "參考匯率：" + fxUsed.map(c => `1 ${c} = ${S.fx[c] || "?"} TWD`).join("；") : "全部為台幣商品") +
+    (S.fxDate ? `（基準日 ${S.fxDate.replace(/-/g,"/")}）` : "") +
+    (D.show === "USD" ? "。折合美金 = 折合台幣 ÷ USD 匯率。" : "");
 }
 
-function renderChart(cols) {
-  const W = 1100, H = 280, pad = 50, base = H - 36, top = 24;
+function renderChart(cols, u){
+  const W = 1100, H = 330, padL = 70, padR = 20, top = 46, base = H - 56;
   const max = Math.max(1, ...cols);
-  const bw = (W - pad * 2) / 12;
-  let bars = "";
+  const nice = (() => { const p = Math.pow(10, Math.floor(Math.log10(max))); const s = [1,2,2.5,5,10].find(x => x*p >= max/5*1.0001) * p; return s; })();
+  const ymax = Math.ceil(max / nice) * nice;
+  const bw = (W - padL - padR) / 12;
+  let g = "";
+  for (let v = 0; v <= ymax + 1e-9; v += nice){
+    const y = base - v / ymax * (base - top);
+    g += `<line x1="${padL}" x2="${W-padR}" y1="${y}" y2="${y}" stroke="#E5E5E5"/><text x="${padL-8}" y="${y+4}" font-size="12" text-anchor="end" fill="#666">${Math.round(v).toLocaleString("en-US")}</text>`;
+  }
   cols.forEach((v, i) => {
-    const h = (v / max) * (base - top);
-    const x = pad + i * bw + bw * 0.15;
-    const y = base - h;
-    bars += `<rect x="${x}" y="${y}" width="${bw * 0.7}" height="${h}" fill="#70AD47" rx="2"/>`;
-    if (v > 0) bars += `<text x="${x + bw * 0.35}" y="${y - 6}" font-size="12" text-anchor="middle" fill="#1F4E78">${fmt(v)}</text>`;
-    bars += `<text x="${x + bw * 0.35}" y="${base + 18}" font-size="12" text-anchor="middle" fill="#555">${i+1}月</text>`;
+    const h = v / ymax * (base - top), x = padL + i*bw + bw*0.18, cx = padL + i*bw + bw/2;
+    g += `<rect x="${x}" y="${base-h}" width="${bw*0.64}" height="${h}" fill="#70AD47" rx="2"/>`;
+    g += `<text x="${cx}" y="${base+20}" font-size="13" text-anchor="middle" fill="#333">${i+1}月</text>`;
+    g += `<text x="${cx}" y="${base+38}" font-size="12.5" text-anchor="middle" fill="#1E5631" font-weight="700">${fmt(v)}</text>`;
   });
-  const grid = [0, 0.25, 0.5, 0.75, 1].map(t => {
-    const y = base - t * (base - top);
-    return `<line x1="${pad}" x2="${W - pad}" y1="${y}" y2="${y}" stroke="#E5E5E5"/>
-            <text x="${pad - 6}" y="${y + 4}" font-size="11" text-anchor="end" fill="#777">${fmt(max * t)}</text>`;
-  }).join("");
   document.getElementById("chartWrap").innerHTML = `
-    <div style="font-weight:600;color:#1F4E78;margin-bottom:4px">每月預估現金流 (USD)</div>
-    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="每月預估現金流">
-      ${grid}${bars}
-      <line x1="${pad}" x2="${W - pad}" y1="${base}" y2="${base}" stroke="#999"/>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="每月預估配息">
+      <text x="${W/2}" y="24" font-size="18" font-weight="700" text-anchor="middle" fill="#222">每月預估配息（${u}）</text>
+      <text transform="translate(16,${(top+base)/2}) rotate(-90)" font-size="13" text-anchor="middle" fill="#444">配息金額（${u}）</text>
+      ${g}<line x1="${padL}" x2="${W-padR}" y1="${base}" y2="${base}" stroke="#999"/>
     </svg>`;
 }
 
-function renderTable(detail, cols, annual) {
-  const wrap = document.getElementById("outWrap");
-  if (!detail.length) {
-    wrap.innerHTML = `<div class="empty">請在上方輸入商品名稱與投入金額</div>`;
-    return;
-  }
-  const warn = detail.filter(d => !d.ms.length).map(d => escapeHtml(d.r.name || "未命名")).join("、");
-  const head = `<tr><th>商品名稱</th><th>投入金額</th><th>年化配息率</th><th>配息頻率</th>${MONTHS.map(m => `<th>${m}</th>`).join("")}<th>年度合計</th></tr>`;
-  const body = detail.map(d => `
-    <tr>
-      <td style="text-align:left">${escapeHtml(d.r.name || "未命名")}</td>
-      <td class="num">${fmt(d.amt)}</td>
-      <td>${d.rate}%</td>
-      <td>${FREQ[d.r.freq]}<div class="hint" style="text-align:center">${escapeHtml(timingText(d.r))}</div></td>
-      ${d.cells.map(c => `<td class="num">${fmt(c)}</td>`).join("")}
-      <td class="num"><b>${fmt(d.yr)}</b></td>
-    </tr>`).join("");
-  const totalRow = `
-    <tr class="total">
-      <td colspan="4" style="text-align:left">每月合計</td>
-      ${cols.map(c => `<td class="num">${fmt(c)}</td>`).join("")}
-      <td class="num">${fmt(annual)}</td>
-    </tr>`;
-  wrap.innerHTML = `
-    <table>
-      <thead>${head}</thead>
-      <tbody>${body}${totalRow}</tbody>
-    </table>
-    ${warn ? `<div class="warn">以下商品尚未選擇配息月份，未計入現金流：${warn}</div>` : ""}`;
+function renderDetail(D, sym){
+  const wrap = document.getElementById("detailWrap");
+  if (!D.items.length){ wrap.innerHTML = `<div class="hint" style="padding:16px;text-align:center">請在上方輸入商品</div>`; return; }
+  let cum = 0;
+  const cumRow = D.cols.map(v => (cum += v));
+  wrap.innerHTML = `<table>
+    <thead><tr><th>商品名稱</th><th>幣別</th><th>投入金額<br>(原幣)</th><th>參考匯率</th><th>投入金額<br>(${sym})</th><th>年化<br>配息率</th><th>配息月份</th>${M.map(m=>`<th>${m}月</th>`).join("")}<th>年度合計</th></tr></thead>
+    <tbody>
+      <tr class="total"><td style="text-align:left">每月合計</td><td></td><td></td><td></td><td class="num">${fmt(D.principal)}</td><td>${D.principal ? (D.annual/D.principal*100).toFixed(2) : "0.00"}%</td><td></td>${D.cols.map(v=>`<td class="num">${fmt(v)}</td>`).join("")}<td class="num">${fmt(D.annual)}</td></tr>
+      <tr class="cum"><td style="text-align:left">累計配息</td><td colspan="6"></td>${cumRow.map(v=>`<td class="num">${fmt(v)}</td>`).join("")}<td></td></tr>
+      ${D.items.map(i => `<tr>
+        <td style="text-align:left">${esc(i.r.name)}</td><td>${esc(i.r.cur)}</td>
+        <td class="num">${num(i.r.amount).toLocaleString("en-US")}</td>
+        <td>${i.r.cur === "TWD" ? "1" : (i.rateFx || '<span class="warn">未填</span>')}</td>
+        <td class="num">${fmt(i.p)}</td><td>${num(i.r.rate).toFixed(2)}%</td><td>${esc(monthsText(i.r))}</td>
+        ${i.cells.map(v=>`<td class="num">${fmt(v)}</td>`).join("")}<td class="num"><b>${fmt(i.yr)}</b></td></tr>`).join("")}
+    </tbody></table>`;
 }
 
-function exportCsv() {
-  const active = rows.filter(r => (parseFloat(r.amount) || 0) > 0);
-  if (!active.length) return;
-  const lines = [["商品名稱","投入金額","年化配息率(%)","配息頻率","配息月份",...MONTHS,"年度合計"]];
-  const cols = Array(12).fill(0);
-  let annual = 0;
-  active.forEach(r => {
-    const amt = parseFloat(r.amount) || 0, rate = parseFloat(r.rate) || 0;
-    const ms = payMonths(r), yr = amt * rate / 100, per = ms.length ? yr / ms.length : 0;
-    const cells = Array(12).fill(0);
-    ms.forEach(m => { cells[m-1] = per; cols[m-1] += per; });
-    annual += yr;
-    lines.push([r.name, Math.round(amt), rate, FREQ[r.freq], timingText(r), ...cells.map(c => Math.round(c)), Math.round(yr)]);
-  });
-  lines.push(["每月合計","","","","", ...cols.map(c => Math.round(c)), Math.round(annual)]);
-  const csv = "﻿" + lines.map(l => l.map(v => `"${String(v ?? "").replace(/"/g,'""')}"`).join(",")).join("\r\n");
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url; a.download = "cashflow.csv"; a.click();
-  URL.revokeObjectURL(url);
-}
+function renderAll(){ renderInputs(); renderFx(); renderReport(); save(); }
+function soft(){ refreshChecks(); renderFx(); renderReport(); save(); }
 
-// 事件
-document.getElementById("inputBody").addEventListener("input", e => {
-  const t = e.target, tr = t.closest("tr"); if (!tr) return;
-  const r = rows.find(x => x.id === tr.dataset.id); if (!r) return;
-  if (["name","amount","rate"].includes(t.dataset.f)) { r[t.dataset.f] = t.value; calc(); }
+/* ---------- 事件 ---------- */
+const body = document.getElementById("inputBody");
+const rowOf = el => S.rows.find(x => x.id === el.closest("tr")?.dataset.id);
+body.addEventListener("input", e => {
+  const r = rowOf(e.target), f = e.target.dataset.f; if (!r) return;
+  if (["name","amount","rate"].includes(f)){ r[f] = e.target.value; soft(); }
 });
-
-document.getElementById("inputBody").addEventListener("change", e => {
-  const t = e.target, tr = t.closest("tr"); if (!tr) return;
-  const r = rows.find(x => x.id === tr.dataset.id); if (!r) return;
-  const f = t.dataset.f;
-  if (f === "freq") {
-    r.freq = t.value;
-    if (r.freq !== "m" && r.freq !== "c") {
-      const max = FREQ_OPTS[r.freq];
-      if (r.start > max) r.start = 1;
-    }
-    renderInputs(); calc();
-  } else if (f === "start") {
-    r.start = Number(t.value); renderInputs(); calc();
-  } else if (f === "custom") {
+body.addEventListener("change", e => {
+  const t = e.target, r = rowOf(t), f = t.dataset.f; if (!r) return;
+  if (f === "cur"){
+    if (t.value === "__other"){
+      const c = (prompt("請輸入幣別代碼（例如 SEK）") || "").trim().toUpperCase();
+      if (c) r.cur = c;
+    } else r.cur = t.value;
+    renderAll();
+  } else if (f === "freq"){
+    r.freq = t.value; if (STEP[r.freq] && r.start > STEP[r.freq]) r.start = 1; renderAll();
+  } else if (f === "start"){ r.start = Number(t.value); renderAll(); }
+  else if (f === "custom"){
     const m = Number(t.dataset.m);
     r.custom = t.checked ? [...new Set([...r.custom, m])] : r.custom.filter(x => x !== m);
-    renderInputs(); calc();
+    soft();
   }
 });
-
-document.getElementById("inputBody").addEventListener("click", e => {
-  const btn = e.target.closest("[data-del]"); if (!btn) return;
-  const tr = btn.closest("tr");
-  rows = rows.filter(x => x.id !== tr.dataset.id);
-  if (!rows.length) rows.push(newRow());
-  renderInputs(); calc();
+body.addEventListener("click", e => {
+  if (!e.target.closest("[data-del]")) return;
+  const r = rowOf(e.target);
+  S.rows = S.rows.filter(x => x !== r); if (!S.rows.length) S.rows.push(newRow());
+  renderAll();
 });
-
-document.getElementById("addRow").addEventListener("click", () => {
-  rows.push(newRow()); renderInputs(); calc();
+document.getElementById("fxBox").addEventListener("input", e => {
+  const c = e.target.dataset.fx; if (!c) return;
+  S.fx[c] = e.target.value;
+  e.target.parentElement.className = num(e.target.value) > 0 ? "" : "need";
+  refreshChecks(); renderReport(); save();
 });
+document.getElementById("fxDate").addEventListener("change", e => { S.fxDate = e.target.value; renderFx(); renderReport(); save(); });
+["client","advisor","branch","date"].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener("input", () => { S[id] = el.value; renderReport(); save(); });
+});
+document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
+  S.show = b.dataset.cur;
+  document.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", x === b));
+  renderFx(); renderReport(); save();
+}));
+document.getElementById("addRow").addEventListener("click", () => { S.rows.push(newRow()); renderAll(); });
 document.getElementById("clearAll").addEventListener("click", () => {
-  if (!confirm("確定清空所有商品？")) return;
-  rows = [newRow()]; renderInputs(); calc();
+  if (!confirm("確定清空所有客戶資料與商品？（匯率會保留）")) return;
+  const keepFx = S.fx, keepDate = S.fxDate; S = blank(); S.fx = keepFx; S.fxDate = keepDate; syncInfo(); renderAll();
 });
-document.getElementById("exportCsv").addEventListener("click", exportCsv);
 document.getElementById("printBtn").addEventListener("click", () => window.print());
 
-renderInputs();
-calc();
+document.getElementById("saveFile").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(S, null, 1)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `現金流_${(S.client || "客戶").replace(/[\\/:*?"<>|]/g,"")}_${S.date || today()}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+});
+document.getElementById("loadFile").addEventListener("click", () => document.getElementById("fileIn").click());
+document.getElementById("fileIn").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => { try{ S = normalize(JSON.parse(t)); syncInfo(); renderAll(); }catch(err){ alert("檔案格式不正確"); } });
+  e.target.value = "";
+});
+
+document.getElementById("exportCsv").addEventListener("click", () => {
+  const D = compute(); if (!D.items.length) return;
+  const sym = D.show;
+  const rows = [["商品名稱","幣別","投入金額(原幣)","參考匯率",`投入金額(${sym})`,"年化配息率(%)","配息月份",...M.map(m=>m+"月"),"年度合計"]];
+  D.items.forEach(i => rows.push([i.r.name, i.r.cur, num(i.r.amount), fx(i.r.cur), Math.round(i.p), num(i.r.rate), monthsText(i.r), ...i.cells.map(Math.round), Math.round(i.yr)]));
+  rows.push(["每月合計","","","",Math.round(D.principal),"","",...D.cols.map(Math.round),Math.round(D.annual)]);
+  const csv = "﻿" + rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g,'""')}"`).join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+  a.download = `現金流_${S.client || "客戶"}_${sym}.csv`; a.click(); URL.revokeObjectURL(a.href);
+});
+
+function syncInfo(){
+  ["client","advisor","branch","date"].forEach(id => document.getElementById(id).value = S[id] || "");
+  document.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", x.dataset.cur === S.show));
+}
+syncInfo();
+renderAll();
 </script>
 </body>
 </html>
