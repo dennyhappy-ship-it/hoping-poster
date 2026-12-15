@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>配息現金流試算</title>
 <style>
-:root{--g:#1E5631;--acc:#70AD47;--light:#E2EFDA;--yel:#FFF8E1;--line:#D9D9D9;--bg:#F4F6F3;--red:#C00000}
+:root{--g:#1F4E78;--acc:#70AD47;--light:#DDEBF7;--yel:#FFF8E1;--line:#D9D9D9;--bg:#F4F6F3;--red:#C00000}
 *{box-sizing:border-box}
 body{margin:0;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif;background:var(--bg);color:#222}
 header{background:var(--g);color:#fff;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
@@ -67,29 +67,13 @@ tr.cum td{color:#555;background:#F7F7F7;font-weight:600}
 <header class="noprint">
   <div>
     <h1>配息現金流試算</h1>
-    <p>多幣別輸入、自行輸入匯率，現金流可切換折合台幣／美金</p>
-  </div>
-  <div class="toolbar" style="margin:0">
-    <button id="saveFile">儲存客戶檔</button>
-    <button id="loadFile">開啟客戶檔</button>
-    <input type="file" id="fileIn" accept=".json" hidden>
+    <p>多幣別輸入、自行輸入匯率，現金流可切換折合台幣／美金，可下載 PDF</p>
   </div>
 </header>
 <main>
 
 <section class="noprint">
-  <h2>一、客戶資料</h2>
-  <div class="info">
-    <label>客戶名稱<input id="client" placeholder="例：王小明"></label>
-    <label>理財專員<input id="advisor" list="advList" placeholder="選擇或輸入"></label>
-    <label>分行<input id="branch" value="和平分行"></label>
-    <label>製作日期<input id="date" type="date"></label>
-  </div>
-  <datalist id="advList"><option>麟翔</option><option>鈞淳</option><option>沛霖</option><option>振敏</option><option>志鴻</option></datalist>
-</section>
-
-<section class="noprint">
-  <h2>二、商品輸入</h2>
+  <h2>一、商品輸入</h2>
   <div class="scroll">
     <table>
       <thead>
@@ -106,7 +90,7 @@ tr.cum td{color:#555;background:#F7F7F7;font-weight:600}
 </section>
 
 <section class="noprint">
-  <h2>三、參考匯率（1 單位外幣 = 多少台幣）</h2>
+  <h2>二、參考匯率（1 單位外幣 = 多少台幣）</h2>
   <div class="fx" id="fxBox"></div>
   <div class="toolbar">
     <label class="hint" style="display:flex;align-items:center;gap:6px">匯率基準日 <input type="date" id="fxDate"></label>
@@ -119,13 +103,12 @@ tr.cum td{color:#555;background:#F7F7F7;font-weight:600}
   <div class="toolbar noprint" style="margin:0 0 14px">
     <span class="hint">現金流顯示幣別：</span>
     <div class="seg"><button data-cur="TWD" class="on">折合台幣</button><button data-cur="USD">折合美金</button></div>
-    <button id="printBtn">列印／存成 PDF</button>
+    <button id="printBtn" class="primary">下載 PDF／列印</button>
     <button id="exportCsv">下載 CSV</button>
   </div>
 
   <div class="report-head">
     <h2 style="color:var(--g)">預估配息現金流規劃</h2>
-    <div id="headLine"></div>
   </div>
   <div id="globalWarn" class="warn" style="margin-bottom:10px"></div>
   <div class="cards" id="cards"></div>
@@ -155,7 +138,7 @@ const today = () => new Date().toISOString().slice(0,10);
 const newRow = (d={}) => Object.assign({id:String(Date.now()+Math.random()), name:"", cur:"USD", amount:"", rate:"", freq:"m", start:1, custom:[]}, d);
 
 let S = load();
-function blank(){ return {client:"", advisor:"", branch:"和平分行", date:today(), fxDate:"", show:"TWD", fx:{}, rows:[newRow()]}; }
+function blank(){ return {fxDate:"", show:"TWD", fx:{}, rows:[newRow()]}; }
 function load(){
   try{ const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.rows)) return normalize(s); }catch(e){}
   return blank();
@@ -285,9 +268,6 @@ function compute(){
 function renderReport(){
   const D = compute(), u = D.show === "TWD" ? "新台幣" : "美金";
   const sym = D.show === "TWD" ? "NT$" : "US$";
-  const d = S.date ? S.date.replace(/-/g,"/") : "";
-  document.getElementById("headLine").textContent =
-    `客戶：${S.client || "＿＿＿＿"}　　理財專員：${S.advisor || "＿＿"}　　${S.branch || ""}　　製作日期：${d}`;
 
   const warns = [];
   if (D.show === "USD" && D.showFx <= 0) warns.push("請先在「參考匯率」填 USD 匯率，才能折合美金。");
@@ -333,7 +313,7 @@ function renderChart(cols, u){
     const h = v / ymax * (base - top), x = padL + i*bw + bw*0.18, cx = padL + i*bw + bw/2;
     g += `<rect x="${x}" y="${base-h}" width="${bw*0.64}" height="${h}" fill="#70AD47" rx="2"/>`;
     g += `<text x="${cx}" y="${base+20}" font-size="13" text-anchor="middle" fill="#333">${i+1}月</text>`;
-    g += `<text x="${cx}" y="${base+38}" font-size="12.5" text-anchor="middle" fill="#1E5631" font-weight="700">${fmt(v)}</text>`;
+    g += `<text x="${cx}" y="${base+38}" font-size="12.5" text-anchor="middle" fill="#1F4E78" font-weight="700">${fmt(v)}</text>`;
   });
   document.getElementById("chartWrap").innerHTML = `
     <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="每月預估配息">
@@ -402,10 +382,6 @@ document.getElementById("fxBox").addEventListener("input", e => {
   refreshChecks(); renderReport(); save();
 });
 document.getElementById("fxDate").addEventListener("change", e => { S.fxDate = e.target.value; renderFx(); renderReport(); save(); });
-["client","advisor","branch","date"].forEach(id => {
-  const el = document.getElementById(id);
-  el.addEventListener("input", () => { S[id] = el.value; renderReport(); save(); });
-});
 document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
   S.show = b.dataset.cur;
   document.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", x === b));
@@ -413,24 +389,11 @@ document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click"
 }));
 document.getElementById("addRow").addEventListener("click", () => { S.rows.push(newRow()); renderAll(); });
 document.getElementById("clearAll").addEventListener("click", () => {
-  if (!confirm("確定清空所有客戶資料與商品？（匯率會保留）")) return;
+  if (!confirm("確定清空所有商品？（匯率會保留）")) return;
   const keepFx = S.fx, keepDate = S.fxDate; S = blank(); S.fx = keepFx; S.fxDate = keepDate; syncInfo(); renderAll();
 });
 document.getElementById("printBtn").addEventListener("click", () => window.print());
 
-document.getElementById("saveFile").addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify(S, null, 1)], {type:"application/json"});
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `現金流_${(S.client || "客戶").replace(/[\\/:*?"<>|]/g,"")}_${S.date || today()}.json`;
-  a.click(); URL.revokeObjectURL(a.href);
-});
-document.getElementById("loadFile").addEventListener("click", () => document.getElementById("fileIn").click());
-document.getElementById("fileIn").addEventListener("change", e => {
-  const f = e.target.files[0]; if (!f) return;
-  f.text().then(t => { try{ S = normalize(JSON.parse(t)); syncInfo(); renderAll(); }catch(err){ alert("檔案格式不正確"); } });
-  e.target.value = "";
-});
 
 document.getElementById("exportCsv").addEventListener("click", () => {
   const D = compute(); if (!D.items.length) return;
@@ -441,11 +404,10 @@ document.getElementById("exportCsv").addEventListener("click", () => {
   const csv = "﻿" + rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g,'""')}"`).join(",")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
-  a.download = `現金流_${S.client || "客戶"}_${sym}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  a.download = `現金流_${sym}.csv`; a.click(); URL.revokeObjectURL(a.href);
 });
 
 function syncInfo(){
-  ["client","advisor","branch","date"].forEach(id => document.getElementById(id).value = S[id] || "");
   document.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", x.dataset.cur === S.show));
 }
 syncInfo();
