@@ -38,6 +38,17 @@
   tfoot td { background:#E8E0C8; font-weight:700; padding:12px 8px; text-align:right; }
   .notes { color:var(--muted); font-size:13px; margin-top:14px; line-height:1.7; }
   .err { color:var(--red); padding:20px; }
+  nav.jump { max-width:1280px; margin:12px auto 0; display:flex; gap:10px; flex-wrap:wrap; padding:0 4px; }
+  nav.jump a { color:var(--green); background:#fff; border:1px solid var(--gold); border-radius:999px; padding:6px 14px; text-decoration:none; font-size:14px; }
+  .section h2 { margin:0 0 4px; font-size:20px; color:var(--green); }
+  .section .sub { color:var(--muted); font-size:13px; margin-bottom:12px; line-height:1.6; }
+  .section input[type=text] { font:inherit; padding:6px 8px; border:1px solid var(--gold); border-radius:6px; width:320px; }
+  .section button { font:inherit; border-radius:6px; border:1px solid var(--gold); background:var(--gold); color:#fff; padding:6px 12px; cursor:pointer; }
+  .bars .row { display:grid; grid-template-columns:150px 1fr 110px; gap:10px; align-items:center; margin:6px 0; font-size:14px; }
+  .bars .track { background:#EFEBE2; border-radius:6px; height:16px; overflow:hidden; }
+  .bars .fill { background:var(--green); height:100%; }
+  .bars .fill.gold { background:var(--gold); }
+  .bars .fill.neg { background:var(--red); }
   .panel { max-width:1280px; margin:20px auto 0; background:#fff; border:1px solid var(--gold); border-radius:12px; padding:14px 20px; }
   .panel h3 { margin:0 0 4px; font-size:16px; color:var(--green); }
   .panel .hint { color:var(--muted); font-size:13px; margin-bottom:10px; }
@@ -56,8 +67,12 @@
   <button class="primary" id="btnPdf">下載 PDF</button>
   <div class="meta" id="meta"></div>
 </div>
+<nav class="jump"><a href="#report">業績責任進度</a><a href="#sec-speed">缺口速度</a><a href="#sec-mix">產品組合</a><a href="#sec-conc">集中度</a></nav>
 <div id="honorPanel" class="panel"></div>
 <div id="report"><div id="content" class="err">載入中…</div></div>
+<div id="sec-speed" class="panel section"></div>
+<div id="sec-mix" class="panel section"></div>
+<div id="sec-conc" class="panel section"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
@@ -80,6 +95,9 @@ const num = (v) => { const n = Number(v); return (v === null || v === '' || isNa
 function recordsFromRows(rows) {
   const C = { A:ci('A'), B:ci('B'), D:ci('D'), E:ci('E'), F:ci('F'), K:ci('K'), L:ci('L'), AO:ci('AO'), BH:ci('BH'), CB:ci('CB'), CC:ci('CC'), CD:ci('CD'), CE:ci('CE'), BJ:ci('BJ'), BK:ci('BK') };
   const branches = {};
+  const hdr = String((rows[3] || [])[ci('AR')] || '');
+  const m = hdr.match(/(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})/);
+  if (m) { DATA.quarter_start = m[1]; DATA.quarter_end = m[2]; DATA.quarter_period = m[1] + ' ~ ' + m[2]; }
   for (let r = 8; r < rows.length; r++) {
     const row = rows[r] || [];
     const name = row[C.F], branch = row[C.B];
@@ -90,6 +108,10 @@ function recordsFromRows(rows) {
       ins_unverified: num(row[C.AO]), quarter_prod: num(row[C.BH]),
       year_prod: num(row[C.CB]), year_rank: num(row[C.CD]), year_count: num(row[C.CE]),
       q_rank: num(row[C.BJ]), q_count: num(row[C.BK]),
+      p_fund: num(row[ci('AR')]), p_etf: num(row[ci('AS')]), p_bond_tc: num(row[ci('AT')]), p_bond_own: num(row[ci('AU')]),
+      p_tmu: num(row[ci('AV')]), p_fx: num(row[ci('AW')]), p_hr: num(row[ci('AX')]),
+      p_ref: ['AY','AZ','BA','BB','BC','BD'].reduce((s, c) => s + num(row[ci(c)]), 0),
+      p_ins: ['BE','BF','BG'].reduce((s, c) => s + num(row[ci(c)]), 0),
     };
     rec.quarter_total = rec.ins_unverified + rec.quarter_prod;
     rec.gap = rec.quarter_quota - rec.quarter_total;
@@ -184,9 +206,149 @@ function render() {
   const notes = `<div class="notes">說明：本季累計 ＝ 壽險（未核實）＋ 季總生產力；缺口 ＝ 季責任額 − 本季累計，已達成者標 KO。<br>
     排名為全行同職級排名（依報表原始欄位）；季排名以季總生產力計，未含未核實壽險。金額以萬元顯示，四捨五入至小數第一位。</div>`;
 
+  renderExtras();
   $('content').className = '';
   $('content').innerHTML = `<div class="head"><h2>${CURRENT}｜季業績責任額進度</h2>
     <div class="sub">本季累計 ${DATA.quarter_period}　｜　資料日 ${DATA.report_date}　｜　單位：萬元</div></div>${cards}${table}${notes}`;
+}
+
+const DAY = 86400000;
+const ymd = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const ymdStr = (t) => new Date(t).toISOString().slice(0, 10);
+const fmt2 = (x) => (x / 1e4).toFixed(2);
+const HOLIDAY_KEY = 'branchProgress.holidays';
+const DEFAULT_HOLIDAYS = '2027-01-01';
+function holidaySet() {
+  let v = DEFAULT_HOLIDAYS;
+  try { v = localStorage.getItem(HOLIDAY_KEY) || DEFAULT_HOLIDAYS; } catch (e) {}
+  return new Set(v.split(/[,，\s]+/).filter(Boolean));
+}
+function workdaysBetween(a, b) {               // inclusive, Mon–Fri, minus holidays
+  const H = holidaySet(); let n = 0;
+  for (let t = a; t <= b; t += DAY) {
+    const dow = new Date(t).getUTCDay();
+    if (dow !== 0 && dow !== 6 && !H.has(ymdStr(t))) n++;
+  }
+  return n;
+}
+function periodDays() {
+  if (!DATA || !DATA.report_date || !DATA.quarter_start || !DATA.quarter_end) return null;
+  const rep = ymd(DATA.report_date);
+  return {
+    elapsed: workdaysBetween(ymd(DATA.quarter_start), rep),
+    remaining: workdaysBetween(rep + DAY, ymd(DATA.quarter_end)),
+  };
+}
+const CATS = [
+  ['基金', 'p_fund'], ['ETF', 'p_etf'], ['特金債券', 'p_bond_tc'], ['自營債券', 'p_bond_own'],
+  ['TMU(含連動債)', 'p_tmu'], ['FX', 'p_fx'], ['高風險(95折)', 'p_hr'], ['理財轉介', 'p_ref'], ['保險（已核實）', 'p_ins'],
+];
+
+function renderExtras() {
+  const b = DATA && DATA.branches[CURRENT];
+  if (!b) { ['sec-speed', 'sec-mix', 'sec-conc'].forEach(id => $(id).innerHTML = ''); return; }
+  renderSpeed(b.advisors);
+  renderMix(b.advisors);
+  renderConc(b.advisors);
+}
+
+function renderSpeed(adv) {
+  const el = $('sec-speed');
+  const pd = periodDays();
+  const H = [...holidaySet()].join(', ');
+  let html = `<h2>缺口速度</h2>
+    <div class="sub">達標所需的每日業績＝缺口 ÷ 剩餘工作天；目前每日平均＝本季累計 ÷ 已工作天。假日不算工作天。</div>
+    <div class="sub">休假日（逗號分隔，格式 yyyy-mm-dd，只存在這台瀏覽器）：<br>
+      <input type="text" id="holidayInput" value="${H}"> <button id="holidaySave">套用</button></div>`;
+  if (!pd) { el.innerHTML = html + '<div class="err">請先上傳報表，才能計算日期。</div>'; bindHoliday(); return; }
+  html += `<div class="sub">已工作 ${pd.elapsed} 天（${DATA.quarter_start} 至 ${DATA.report_date}），剩餘 ${pd.remaining} 天（${ymdStr(ymd(DATA.report_date) + DAY)} 至 ${DATA.quarter_end}）。</div>`;
+  const rows = adv.map(a => {
+    const gap = a.quarter_quota - a.quarter_total;
+    const need = gap > 0 ? gap / pd.remaining : 0;
+    const cur = pd.elapsed ? a.quarter_total / pd.elapsed : null;
+    const ratio = (gap > 0 && cur > 0) ? need / cur : null;
+    const hv = honorOf(CURRENT, a.name);
+    const hNeed = hv === null ? '—' : ((hv - a.quarter_total) > 0 ? fmt2((hv - a.quarter_total) / pd.remaining) : '已達成');
+    return `<tr class="${gap <= 0 ? 'ko' : ''}">
+      <td class="l" style="font-weight:700">${a.name}</td><td class="c">${a.grade}</td>
+      <td>${gap <= 0 ? 'KO ✓' : wan(gap)}</td><td>${pd.remaining}</td>
+      <td>${gap <= 0 ? '—' : fmt2(need)}</td><td>${cur === null ? '—' : fmt2(cur)}</td>
+      <td>${ratio === null ? '—' : ratio.toFixed(2) + ' 倍'}</td><td>${hNeed}</td></tr>`;
+  }).join('');
+  const totalCum = adv.reduce((s, a) => s + a.quarter_total, 0);
+  const totalQuota = adv.reduce((s, a) => s + a.quarter_quota, 0);
+  const bGap = totalQuota - totalCum;
+  const bNeed = bGap > 0 ? bGap / pd.remaining : 0;
+  const bCur = pd.elapsed ? totalCum / pd.elapsed : null;
+  html += `<table><thead><tr>
+      <th class="l">理專</th><th class="c">職級</th><th>缺口（萬）</th><th>剩餘工作天</th>
+      <th>每日需達（萬）</th><th>目前每日平均（萬）</th><th>需要÷目前</th><th>榮譽目標每日需達（萬）</th>
+    </tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr><td class="l">分行合計</td><td></td><td>${bGap > 0 ? wan(bGap) : 'KO ✓'}</td><td>${pd.remaining}</td>
+      <td>${bGap > 0 ? fmt2(bNeed) : '—'}</td><td>${bCur === null ? '—' : fmt2(bCur)}</td>
+      <td>${(bGap > 0 && bCur > 0) ? (bNeed / bCur).toFixed(2) + ' 倍' : '—'}</td><td></td></tr></tfoot></table>
+    <div class="notes">分行合計的缺口是各理專缺口加總後再算，已超標的人會抵銷部分缺口。</div>`;
+  el.innerHTML = html;
+  bindHoliday();
+}
+function bindHoliday() {
+  const btn = $('holidaySave'); if (!btn) return;
+  btn.onclick = () => {
+    const v = $('holidayInput').value.trim();
+    try { localStorage.setItem(HOLIDAY_KEY, v); } catch (e) {}
+    render();
+  };
+}
+
+function renderMix(adv) {
+  const el = $('sec-mix');
+  // grade totals across all branches (aggregates only, no names)
+  const grade = {};
+  for (const br of Object.values(DATA.branches)) for (const a of br.advisors) {
+    const g = grade[a.grade] = grade[a.grade] || { bh: 0 };
+    g.bh += a.quarter_prod;
+    for (const [, k] of CATS) g[k] = (g[k] || 0) + a[k];
+  }
+  const share = (v, bh) => (bh ? (v / bh * 100).toFixed(1) + '%' : '—');
+  const head = `<tr><th class="l">理專</th><th class="c">職級</th>${CATS.map(c => `<th>${c[0]}</th>`).join('')}<th>季總生產力（萬）</th><th>壽險未核實（萬）</th><th>未核實占本季累計</th></tr>`;
+  const rows = adv.map(a => `<tr>
+      <td class="l" style="font-weight:700">${a.name}</td><td class="c">${a.grade}</td>
+      ${CATS.map(([, k]) => `<td>${share(a[k], a.quarter_prod)}</td>`).join('')}
+      <td>${wan(a.quarter_prod)}</td><td>${wan(a.ins_unverified)}</td>
+      <td>${share(a.ins_unverified, a.quarter_total)}</td></tr>`).join('');
+  const grades = [...new Set(adv.map(a => a.grade))];
+  const gRows = grades.map(gr => { const g = grade[gr] || { bh: 0 };
+    return `<tr style="background:#E8E0C8"><td class="l" style="font-weight:700">全行 ${gr} 合計</td><td class="c">${gr}</td>
+      ${CATS.map(([, k]) => `<td>${share(g[k] || 0, g.bh)}</td>`).join('')}
+      <td>${wan(g.bh)}</td><td colspan="2"></td></tr>`; }).join('');
+  el.innerHTML = `<h2>產品組合（季總生產力，不含壽險未核實）</h2>
+    <div class="sub">各商品占季總生產力的比例。壽險未核實獨立列在最右邊，不計入這些比例。下方是全行同職級合計，可以對照。注意：轉介金額可能為負數（退件或沖銷）。</div>
+    <div style="overflow-x:auto"><table><thead>${head}</thead><tbody>${rows}${gRows}</tbody></table></div>`;
+}
+
+function renderConc(adv) {
+  const el = $('sec-conc');
+  const build = (key) => {
+    const items = adv.map(a => ({ name: a.name, v: Math.max(0, a[key]) })).sort((x, y) => y.v - x.v);
+    const total = items.reduce((s, x) => s + x.v, 0);
+    return { items: items.map(x => ({ ...x, share: total ? x.v / total : 0 })), total };
+  };
+  const view = (title, key) => {
+    const { items, total } = build(key);
+    const hhi = items.reduce((s, x) => s + x.share * x.share, 0) * 10000;
+    const top1 = items[0] ? items[0].share : 0;
+    const top2 = items.slice(0, 2).reduce((s, x) => s + x.share, 0);
+    const bars = items.map(x => `<div class="row"><span>${x.name}</span>
+        <div class="track"><div class="fill" style="width:${(x.share * 100).toFixed(1)}%"></div></div>
+        <span>${(x.share * 100).toFixed(1)}%　${wan(x.v)} 萬</span></div>`).join('');
+    return `<div class="bars"><h3 style="margin:14px 0 4px;color:var(--green)">${title}</h3>
+      <div class="sub">前一位占 ${(top1 * 100).toFixed(1)}%，前二位占 ${(top2 * 100).toFixed(1)}%，HHI ${hhi.toFixed(0)}（0～10,000，越高越集中；只看自己分行的歷史變化，不跟其他分行比）。</div>
+      ${bars}</div>`;
+  };
+  el.innerHTML = `<h2>分行業績集中度</h2>
+    <div class="sub">分行業績有多少集中在少數理專身上。負數以 0 計算。</div>
+    ${view('本季累計（含壽險未核實）', 'quarter_total')}
+    ${view('季總生產力（不含壽險未核實）', 'quarter_prod')}`;
 }
 
 let DOWNLOADS = null;
@@ -240,7 +402,7 @@ $('branch').addEventListener('change', render);
 $('btnPng').addEventListener('click', () => download('png'));
 $('btnPdf').addEventListener('click', () => download('pdf'));
 
-DATA = { report_date: '', quarter_period: '2026-12-01 ~ 2027-02-28', branches: {} };
+DATA = { report_date: '', quarter_start: '2026-12-01', quarter_end: '2027-02-28', quarter_period: '2026-12-01 ~ 2027-02-28', branches: {} };
 $('content').className = 'err';
 $('content').textContent = '請點上方「更新報表（.xlsx）」選擇每日理專業績統計表。檔案只在你的瀏覽器內處理，不會上傳到任何伺服器。';
 fillSelect(); render();
