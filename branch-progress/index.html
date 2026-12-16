@@ -61,7 +61,7 @@
 <body>
 <div class="bar">
   <h1>分行季業績責任額進度</h1>
-  <label>分行 <select id="branch"></select></label>
+  <label>分行 <input id="branchSearch" placeholder="輸入分行名稱或區域…" style="width:150px;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--gold)"> <select id="branch"></select></label>
   <label class="up">更新報表（.xlsx）<input id="file" type="file" accept=".xlsx"></label>
   <button class="primary" id="btnPng">下載 PNG</button>
   <button class="primary" id="btnPdf">下載 PDF</button>
@@ -148,11 +148,20 @@ function renderHonorPanel(branch, adv) {
   }
 }
 
+let BRANCH_NAMES = [];
 function fillSelect() {
-  const sel = $('branch'); sel.innerHTML = '';
-  const names = Object.keys(DATA.branches).sort((a, b) => (DATA.branches[a].region || '').localeCompare(DATA.branches[b].region || '', 'zh-Hant') || a.localeCompare(b, 'zh-Hant'));
+  BRANCH_NAMES = Object.keys(DATA.branches).sort((a, b) => (DATA.branches[a].region || '').localeCompare(DATA.branches[b].region || '', 'zh-Hant') || a.localeCompare(b, 'zh-Hant'));
+  filterBranches();
+}
+function filterBranches() {
+  const q = ($('branchSearch').value || '').trim();
+  const names = BRANCH_NAMES.filter(n => !q || n.includes(q) || (DATA.branches[n].region || '').includes(q));
+  const sel = $('branch'); const prev = sel.value;
+  sel.innerHTML = '';
   for (const n of names) { const o = document.createElement('option'); o.value = n; o.textContent = `${DATA.branches[n].region}｜${n}`; sel.appendChild(o); }
-  sel.value = names.includes(CURRENT) ? CURRENT : names[0];
+  sel.value = names.includes(prev) ? prev : (names.includes(CURRENT) ? CURRENT : (names[0] || ''));
+  if (sel.value) CURRENT = sel.value;
+  render();
 }
 
 function render() {
@@ -399,6 +408,8 @@ $('file').addEventListener('change', async (e) => {
 });
 
 $('branch').addEventListener('change', render);
+$('branchSearch').addEventListener('input', filterBranches);
+$('branchSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const sel = $('branch'); if (sel.options.length) { sel.selectedIndex = 0; render(); } } });
 $('btnPng').addEventListener('click', () => download('png'));
 $('btnPdf').addEventListener('click', () => download('pdf'));
 
