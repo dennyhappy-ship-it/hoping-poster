@@ -48,6 +48,13 @@ button:hover{opacity:.85}
 .num{text-align:right!important}
 tr.total td{font-weight:700;background:var(--light);color:var(--g)}
 tr.cum td{color:#555;background:#F7F7F7;font-weight:600}
+.costtbl td input{min-width:110px}
+.costtbl td.num{font-weight:600;color:var(--g)}
+.chk-on{display:inline-flex;align-items:center;gap:6px;font-size:14px;border:1px solid var(--g);border-radius:6px;padding:6px 12px;cursor:pointer;background:#fff}
+.chk-on input{width:auto;min-width:0;margin:0}
+.neg{color:var(--red)!important}
+tr.costrow td{color:#8B1A1A;background:#FDF2F2}
+tr.netrow td{font-weight:700;background:#FFF8E1;color:#1F4E78}
 .note{font-size:12px;color:#666;line-height:1.7;margin-top:10px}
 .disc{font-size:11.5px;color:#555;line-height:1.7;margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
 @media (max-width:800px){.info,.cards{grid-template-columns:repeat(2,1fr)}}
@@ -99,10 +106,23 @@ tr.cum td{color:#555;background:#F7F7F7;font-weight:600}
   <p class="note">只會列出有用到的幣別；切換成「折合美金」時需要填 USD 匯率。TWD 固定為 1。</p>
 </section>
 
+<section class="noprint">
+  <h2>三、借款成本（每月繳息）</h2>
+  <div class="scroll">
+    <table class="costtbl">
+      <thead><tr><th>項目</th><th>幣別</th><th>借款本金</th><th>年利率 (%)</th><th>每月利息（原幣）</th></tr></thead>
+      <tbody id="costBody"></tbody>
+    </table>
+  </div>
+  <div class="toolbar"><span id="costSum" class="hint"></span></div>
+  <p class="note">每月利息 = 借款本金 × 年利率 ÷ 12。外幣借款會用上方參考匯率折算。是否從現金流扣除，請在下方結果區勾選「扣除借款成本」。</p>
+</section>
+
 <section id="report">
   <div class="toolbar noprint" style="margin:0 0 14px">
     <span class="hint">現金流顯示幣別：</span>
     <div class="seg"><button data-cur="TWD" class="on">折合台幣</button><button data-cur="USD">折合美金</button></div>
+    <label class="chk-on"><input type="checkbox" id="costOn"> 扣除借款成本</label>
     <button id="printBtn" class="primary">下載 PDF／列印</button>
     <button id="exportCsv">下載 CSV</button>
   </div>
@@ -114,7 +134,7 @@ tr.cum td{color:#555;background:#F7F7F7;font-weight:600}
   <div class="cards" id="cards"></div>
 
   <div class="scroll" style="margin-top:14px"><table class="strip" id="strip"></table></div>
-  <div class="hint" style="margin-top:4px">＊顏色越深代表該月配息越多</div>
+  <div class="hint" style="margin-top:4px" id="stripNote">＊顏色越深代表該月配息越多</div>
 
   <div id="chartWrap" style="margin-top:12px"></div>
 
@@ -137,8 +157,10 @@ const M = [1,2,3,4,5,6,7,8,9,10,11,12];
 const today = () => new Date().toISOString().slice(0,10);
 const newRow = (d={}) => Object.assign({id:String(Date.now()+Math.random()), name:"", cur:"USD", amount:"", rate:"", freq:"m", start:1, custom:[]}, d);
 
+const COST_ITEMS = [["mort","房貸"],["bond","債券質押貸款"],["fund","特金（基金質借）"]];
+const blankCosts = () => COST_ITEMS.map(([k,n]) => ({k, name:n, cur:"TWD", amount:"", rate:""}));
 let S = load();
-function blank(){ return {fxDate:"", show:"TWD", fx:{}, rows:[newRow()]}; }
+function blank(){ return {fxDate:"", show:"TWD", fx:{}, rows:[newRow()], costs:blankCosts(), costOn:false}; }
 function load(){
   try{ const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.rows)) return normalize(s); }catch(e){}
   return blank();
@@ -147,6 +169,8 @@ function normalize(s){
   const b = blank(); s = Object.assign(b, s);
   s.rows = (s.rows.length ? s.rows : [{}]).map(r => newRow(r));
   s.fx = s.fx || {};
+  const old = Array.isArray(s.costs) ? s.costs : [];
+  s.costs = blankCosts().map(c => Object.assign(c, old.find(o => o.k === c.k) || {}, {name:c.name}));
   return s;
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
@@ -180,6 +204,37 @@ function check(r){
   if (r.freq === "c" && !r.custom.length) return "請勾選配息月";
   if (num(r.rate) > 12) return "配息率偏高，請確認";
   return "✓";
+}
+
+/* ---------- 借款成本 ---------- */
+const costMonthly = c => num(c.amount) * num(c.rate) / 100 / 12;   // 原幣
+const activeCosts = () => S.costs.filter(c => num(c.amount) > 0 && num(c.rate) > 0);
+function renderCosts(){
+  const focused = document.activeElement && document.activeElement.closest("#costBody") ? [document.activeElement.closest("tr").dataset.k, document.activeElement.dataset.f] : null;
+  document.getElementById("costBody").innerHTML = S.costs.map(c => `
+    <tr data-k="${c.k}">
+      <td style="text-align:left;font-weight:600">${esc(c.name)}</td>
+      <td><select data-f="cur">${curOptions(c.cur).replace('<option value="__other">其他…</option>','')}</select></td>
+      <td><input type="number" min="0" step="any" data-f="amount" value="${esc(c.amount)}" placeholder="例：5000000"></td>
+      <td><input type="number" min="0" max="20" step="0.01" data-f="rate" value="${esc(c.rate)}" placeholder="例：2.5"></td>
+      <td class="num">${costMonthly(c) ? Math.round(costMonthly(c)).toLocaleString("en-US") + " " + esc(c.cur) : "-"}</td>
+    </tr>`).join("");
+  if (focused){ const el = document.querySelector(`#costBody tr[data-k="${focused[0]}"] [data-f="${focused[1]}"]`); if (el){ el.focus(); if (el.type === "number"){ const v = el.value; el.value = ""; el.value = v; } } }
+  updateCostSum();
+}
+function updateCostSum(){
+  document.querySelectorAll("#costBody tr").forEach(tr => {
+    const c = S.costs.find(x => x.k === tr.dataset.k);
+    tr.querySelector("td.num").textContent = costMonthly(c) ? Math.round(costMonthly(c)).toLocaleString("en-US") + " " + c.cur : "-";
+  });
+  const act = activeCosts();
+  let twd = 0, miss = [];
+  act.forEach(c => { const r = fx(c.cur); if (r > 0) twd += costMonthly(c) * r; else miss.push(c.cur); });
+  const el = document.getElementById("costSum");
+  el.innerHTML = act.length
+    ? `每月借款成本合計：<b>NT$ ${Math.round(twd).toLocaleString("en-US")}</b>（年 NT$ ${Math.round(twd*12).toLocaleString("en-US")}）` +
+      (miss.length ? `　<span class="warn">請在參考匯率填 ${[...new Set(miss)].join("、")} 匯率</span>` : "")
+    : "尚未輸入借款成本";
 }
 
 /* ---------- 輸入區 ---------- */
@@ -225,6 +280,7 @@ function refreshChecks(){
 function usedCurs(){
   const set = new Set(S.rows.filter(r => r.name.trim() || num(r.amount) > 0).map(r => r.cur).filter(c => c && c !== "TWD"));
   if (S.show === "USD") set.add("USD");
+  activeCosts().forEach(c => { if (c.cur && c.cur !== "TWD") set.add(c.cur); });
   return [...set];
 }
 function renderFx(){
@@ -262,7 +318,14 @@ function compute(){
     principal += p; annual += yr;
     items.push({r, p, yr, cells, ok, rateFx: rate});
   });
-  return {show, showFx, items, cols, principal, annual};
+  const costs = activeCosts().map(c => {
+    const r = fx(c.cur), ok = r > 0 && showFx > 0;
+    return {c, ok, m: ok ? costMonthly(c) * r / showFx : 0};
+  });
+  const costM = costs.reduce((a, x) => a + x.m, 0);
+  const useCost = !!S.costOn && costs.length > 0;
+  const net = cols.map(v => v - (useCost ? costM : 0));
+  return {show, showFx, items, cols, principal, annual, costs, costM, useCost, net};
 }
 
 function renderReport(){
@@ -273,53 +336,70 @@ function renderReport(){
   if (D.show === "USD" && D.showFx <= 0) warns.push("請先在「參考匯率」填 USD 匯率，才能折合美金。");
   const bad = D.items.filter(i => !i.ok).map(i => i.r.name || "未命名");
   if (bad.length && D.showFx > 0) warns.push(`以下商品未填匯率，未計入：${bad.join("、")}`);
+  const badC = D.costs.filter(x => !x.ok).map(x => x.c.name);
+  if (S.costOn && badC.length && D.showFx > 0) warns.push(`以下借款成本未填匯率，未扣除：${badC.join("、")}`);
+  if (S.costOn && !D.costs.length) warns.push("已勾選扣除借款成本，但尚未輸入借款本金與利率。");
   document.getElementById("globalWarn").innerHTML = warns.map(esc).join("<br>");
 
-  document.getElementById("cards").innerHTML = `
+  const rateTxt = `${D.principal ? (D.annual/D.principal*100).toFixed(2) : "0.00"}%`;
+  const fmtS = n => (Math.round(n) < 0 ? "-" + fmt(-n) : fmt(n));
+  document.getElementById("cards").innerHTML = D.useCost ? `
+    <div class="card"><span>預估年配息（${u}）</span><b>${fmt(D.annual)}</b></div>
+    <div class="card"><span>每月借款成本（${u}）</span><b style="color:#C00000">${fmt(D.costM)}</b></div>
+    <div class="card"><span>平均每月淨現金流（${u}）</span><b class="${D.annual/12 - D.costM < 0 ? "neg" : ""}">${fmtS(D.annual/12 - D.costM)}</b></div>
+    <div class="card"><span>年度淨現金流（${u}）</span><b class="${D.annual - D.costM*12 < 0 ? "neg" : ""}">${fmtS(D.annual - D.costM*12)}</b></div>` : `
     <div class="card"><span>投入總額（${u}）</span><b>${fmt(D.principal)}</b></div>
     <div class="card"><span>預估年配息（${u}）</span><b>${fmt(D.annual)}</b></div>
     <div class="card"><span>平均每月配息（${u}）</span><b>${fmt(D.annual/12)}</b></div>
-    <div class="card"><span>加權年化配息率</span><b>${D.principal ? (D.annual/D.principal*100).toFixed(2) : "0.00"}%</b></div>`;
+    <div class="card"><span>加權年化配息率</span><b>${rateTxt}</b></div>`;
 
   const max = Math.max(0, ...D.cols);
   const heat = v => { if (!max || !v) return "#fff"; const t = v / max; const mix = (a,b)=>Math.round(a+(b-a)*t);
     return `rgb(${mix(255,169)},${mix(255,208)},${mix(255,142)})`; };
   document.getElementById("strip").innerHTML =
     `<tr><th>月份</th>${M.map(m=>`<th>${m}月</th>`).join("")}</tr>
-     <tr><td style="background:var(--light)">配息（${u}）</td>${D.cols.map(v=>`<td style="background:${heat(v)}">${fmt(v)}</td>`).join("")}</tr>`;
+     <tr><td style="background:var(--light)">配息（${u}）</td>${D.cols.map(v=>`<td style="background:${heat(v)}">${fmt(v)}</td>`).join("")}</tr>` +
+    (D.useCost ? `<tr class="costrow"><td>借款成本</td>${M.map(()=>`<td>-${fmt(D.costM)}</td>`).join("")}</tr>
+     <tr class="netrow"><td>淨現金流</td>${D.net.map(v=>`<td class="${Math.round(v)<0?"neg":""}">${fmtS(v)}</td>`).join("")}</tr>` : "");
+  document.getElementById("stripNote").textContent = D.useCost ? "＊已扣除借款成本：淨現金流 = 當月配息 − 每月借款利息" : "＊顏色越深代表該月配息越多";
 
-  renderChart(D.cols, u);
+  renderChart(D.useCost ? D.net : D.cols, u, D.useCost);
   renderDetail(D, sym);
 
-  const fxUsed = [...new Set(D.items.map(i => i.r.cur).concat(D.show === "USD" ? ["USD"] : []))].filter(c => c !== "TWD");
+  const fxUsed = [...new Set(D.items.map(i => i.r.cur).concat(D.show === "USD" ? ["USD"] : []).concat(D.useCost ? D.costs.map(x => x.c.cur) : []))].filter(c => c !== "TWD");
   document.getElementById("fxLine").textContent =
     (fxUsed.length ? "參考匯率：" + fxUsed.map(c => `1 ${c} = ${S.fx[c] || "?"} TWD`).join("；") : "全部為台幣商品") +
     (S.fxDate ? `（基準日 ${S.fxDate.replace(/-/g,"/")}）` : "") +
-    (D.show === "USD" ? "。折合美金 = 折合台幣 ÷ USD 匯率。" : "");
+    (D.show === "USD" ? "。折合美金 = 折合台幣 ÷ USD 匯率。" : "") +
+    (D.useCost ? `　借款成本：${D.costs.map(x => `${x.c.name} ${num(x.c.amount).toLocaleString("en-US")} ${x.c.cur} × ${num(x.c.rate)}%`).join("；")}，每月利息合計 ${fmt(D.costM)}（${D.show}）。` : "");
 }
 
-function renderChart(cols, u){
-  const W = 1100, H = 330, padL = 70, padR = 20, top = 46, base = H - 56;
-  const max = Math.max(1, ...cols);
-  const nice = (() => { const p = Math.pow(10, Math.floor(Math.log10(max))); const s = [1,2,2.5,5,10].find(x => x*p >= max/5*1.0001) * p; return s; })();
-  const ymax = Math.ceil(max / nice) * nice;
+function renderChart(cols, u, isNet){
+  const W = 1100, H = 330, padL = 76, padR = 20, top = 46, plotB = H - 56;
+  const mx = Math.max(0, ...cols), mn = Math.min(0, ...cols);
+  const span = Math.max(1, mx - mn);
+  const nice = (() => { const raw = span/5, p = Math.pow(10, Math.floor(Math.log10(raw))); return [1,2,2.5,5,10].map(k=>k*p).find(x => x >= raw); })();
+  const ymax = Math.max(nice, Math.ceil(mx / nice) * nice), ymin = Math.floor(mn / nice) * nice;
+  const Y = v => top + (ymax - v) / (ymax - ymin) * (plotB - top);
   const bw = (W - padL - padR) / 12;
+  const sfmt = v => (Math.round(v) < 0 ? "-" + fmt(-v) : fmt(v));
   let g = "";
-  for (let v = 0; v <= ymax + 1e-9; v += nice){
-    const y = base - v / ymax * (base - top);
-    g += `<line x1="${padL}" x2="${W-padR}" y1="${y}" y2="${y}" stroke="#E5E5E5"/><text x="${padL-8}" y="${y+4}" font-size="12" text-anchor="end" fill="#666">${Math.round(v).toLocaleString("en-US")}</text>`;
+  for (let v = ymin; v <= ymax + 1e-9; v += nice){
+    g += `<line x1="${padL}" x2="${W-padR}" y1="${Y(v)}" y2="${Y(v)}" stroke="${Math.abs(v)<1e-9?'#999':'#E5E5E5'}"/><text x="${padL-8}" y="${Y(v)+4}" font-size="12" text-anchor="end" fill="#666">${sfmt(v)}</text>`;
   }
   cols.forEach((v, i) => {
-    const h = v / ymax * (base - top), x = padL + i*bw + bw*0.18, cx = padL + i*bw + bw/2;
-    g += `<rect x="${x}" y="${base-h}" width="${bw*0.64}" height="${h}" fill="#70AD47" rx="2"/>`;
-    g += `<text x="${cx}" y="${base+20}" font-size="13" text-anchor="middle" fill="#333">${i+1}月</text>`;
-    g += `<text x="${cx}" y="${base+38}" font-size="12.5" text-anchor="middle" fill="#1F4E78" font-weight="700">${fmt(v)}</text>`;
+    const x = padL + i*bw + bw*0.18, cx = padL + i*bw + bw/2;
+    const y0 = Y(0), y1 = Y(v);
+    g += `<rect x="${x}" y="${Math.min(y0,y1)}" width="${bw*0.64}" height="${Math.abs(y1-y0)}" fill="${v < 0 ? "#E06666" : "#70AD47"}" rx="2"/>`;
+    g += `<text x="${cx}" y="${plotB+20}" font-size="13" text-anchor="middle" fill="#333">${i+1}月</text>`;
+    g += `<text x="${cx}" y="${plotB+38}" font-size="12.5" text-anchor="middle" fill="${Math.round(v) < 0 ? "#C00000" : "#1F4E78"}" font-weight="700">${sfmt(v)}</text>`;
   });
+  const title = isNet ? `每月預估淨現金流（已扣借款成本，${u}）` : `每月預估配息（${u}）`;
   document.getElementById("chartWrap").innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="每月預估配息">
-      <text x="${W/2}" y="24" font-size="18" font-weight="700" text-anchor="middle" fill="#222">每月預估配息（${u}）</text>
-      <text transform="translate(16,${(top+base)/2}) rotate(-90)" font-size="13" text-anchor="middle" fill="#444">配息金額（${u}）</text>
-      ${g}<line x1="${padL}" x2="${W-padR}" y1="${base}" y2="${base}" stroke="#999"/>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${title}">
+      <text x="${W/2}" y="24" font-size="18" font-weight="700" text-anchor="middle" fill="#222">${title}</text>
+      <text transform="translate(16,${(top+plotB)/2}) rotate(-90)" font-size="13" text-anchor="middle" fill="#444">${isNet ? "淨現金流" : "配息金額"}（${u}）</text>
+      ${g}
     </svg>`;
 }
 
@@ -333,6 +413,8 @@ function renderDetail(D, sym){
     <tbody>
       <tr class="total"><td style="text-align:left">每月合計</td><td></td><td></td><td></td><td class="num">${fmt(D.principal)}</td><td>${D.principal ? (D.annual/D.principal*100).toFixed(2) : "0.00"}%</td><td></td>${D.cols.map(v=>`<td class="num">${fmt(v)}</td>`).join("")}<td class="num">${fmt(D.annual)}</td></tr>
       <tr class="cum"><td style="text-align:left">累計配息</td><td colspan="6"></td>${cumRow.map(v=>`<td class="num">${fmt(v)}</td>`).join("")}<td></td></tr>
+      ${D.useCost ? D.costs.map(x => `<tr class="costrow"><td style="text-align:left">借款成本｜${esc(x.c.name)}</td><td>${esc(x.c.cur)}</td><td class="num">${num(x.c.amount).toLocaleString("en-US")}</td><td>${x.c.cur==="TWD"?"1":(fx(x.c.cur)||'未填')}</td><td></td><td>${num(x.c.rate).toFixed(2)}%</td><td>每月</td>${M.map(()=>`<td class="num">-${fmt(x.m)}</td>`).join("")}<td class="num">-${fmt(x.m*12)}</td></tr>`).join("") +
+        `<tr class="netrow"><td style="text-align:left">淨現金流（扣成本）</td><td colspan="6"></td>${D.net.map(v=>`<td class="num ${Math.round(v)<0?"neg":""}">${Math.round(v)<0?"-"+fmt(-v):fmt(v)}</td>`).join("")}<td class="num ${D.annual-D.costM*12<0?"neg":""}">${(D.annual-D.costM*12)<0?"-"+fmt(-(D.annual-D.costM*12)):fmt(D.annual-D.costM*12)}</td></tr>` : ""}
       ${D.items.map(i => `<tr>
         <td style="text-align:left">${esc(i.r.name)}</td><td>${esc(i.r.cur)}</td>
         <td class="num">${num(i.r.amount).toLocaleString("en-US")}</td>
@@ -342,7 +424,7 @@ function renderDetail(D, sym){
     </tbody></table>`;
 }
 
-function renderAll(){ renderInputs(); renderFx(); renderReport(); save(); }
+function renderAll(){ renderInputs(); renderCosts(); renderFx(); renderReport(); save(); }
 function soft(){ refreshChecks(); renderFx(); renderReport(); save(); }
 
 /* ---------- 事件 ---------- */
@@ -379,8 +461,19 @@ document.getElementById("fxBox").addEventListener("input", e => {
   const c = e.target.dataset.fx; if (!c) return;
   S.fx[c] = e.target.value;
   e.target.parentElement.className = num(e.target.value) > 0 ? "" : "need";
-  refreshChecks(); renderReport(); save();
+  refreshChecks(); updateCostSum(); renderReport(); save();
 });
+const costBody = document.getElementById("costBody");
+const costOf = el => S.costs.find(x => x.k === el.closest("tr")?.dataset.k);
+costBody.addEventListener("input", e => {
+  const c = costOf(e.target), f = e.target.dataset.f; if (!c || f === "cur") return;
+  c[f] = e.target.value; updateCostSum(); renderFx(); renderReport(); save();
+});
+costBody.addEventListener("change", e => {
+  const c = costOf(e.target); if (!c || e.target.dataset.f !== "cur") return;
+  c.cur = e.target.value; renderCosts(); renderFx(); renderReport(); save();
+});
+document.getElementById("costOn").addEventListener("change", e => { S.costOn = e.target.checked; renderFx(); renderReport(); save(); });
 document.getElementById("fxDate").addEventListener("change", e => { S.fxDate = e.target.value; renderFx(); renderReport(); save(); });
 document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
   S.show = b.dataset.cur;
@@ -401,6 +494,10 @@ document.getElementById("exportCsv").addEventListener("click", () => {
   const rows = [["商品名稱","幣別","投入金額(原幣)","參考匯率",`投入金額(${sym})`,"年化配息率(%)","配息月份",...M.map(m=>m+"月"),"年度合計"]];
   D.items.forEach(i => rows.push([i.r.name, i.r.cur, num(i.r.amount), fx(i.r.cur), Math.round(i.p), num(i.r.rate), monthsText(i.r), ...i.cells.map(Math.round), Math.round(i.yr)]));
   rows.push(["每月合計","","","",Math.round(D.principal),"","",...D.cols.map(Math.round),Math.round(D.annual)]);
+  if (D.useCost){
+    D.costs.forEach(x => rows.push(["借款成本｜" + x.c.name, x.c.cur, num(x.c.amount), fx(x.c.cur), "", num(x.c.rate), "每月", ...M.map(() => -Math.round(x.m)), -Math.round(x.m*12)]));
+    rows.push(["淨現金流（扣成本）","","","","","","",...D.net.map(Math.round),Math.round(D.annual - D.costM*12)]);
+  }
   const csv = "﻿" + rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g,'""')}"`).join(",")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
@@ -408,6 +505,7 @@ document.getElementById("exportCsv").addEventListener("click", () => {
 });
 
 function syncInfo(){
+  document.getElementById("costOn").checked = !!S.costOn;
   document.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", x.dataset.cur === S.show));
 }
 syncInfo();
