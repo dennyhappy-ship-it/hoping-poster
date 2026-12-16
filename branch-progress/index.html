@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>分行季業績責任額進度</title>
+<meta name="claude:search" content="分行季業績責任額進度頁面：選擇分行後，檢視各理專季責任額、壽險未核實加季總生產力的本季累計、達成率與缺口，並可下載 PNG 或 PDF 結果圖。可上傳新的每日業績統計表更新數據。">
+<style>
+  :root { --green:#004A2F; --cream:#FBF8F1; --gold:#C9A227; --ink:#282828; --red:#B0281E; --redbg:#F7DCD6; --kobg:#E0F0E4; --koFg:#146E3C; --alt:#F4EFE4; --muted:#5a5a5a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#EFEBE2; font-family:"Noto Sans TC","Noto Sans CJK TC","PingFang TC","Microsoft JhengHei",sans-serif; color:var(--ink); }
+  .bar { background:var(--green); color:#fff; padding:14px 24px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; position:sticky; top:0; z-index:5; }
+  .bar h1 { font-size:18px; margin:0 12px 0 0; font-weight:700; }
+  .bar select, .bar button, .bar label.up { font:inherit; border-radius:8px; border:1px solid var(--gold); padding:8px 12px; background:#fff; color:var(--green); cursor:pointer; }
+  .bar button.primary { background:var(--gold); color:#fff; border-color:var(--gold); font-weight:700; }
+  .bar label.up input { display:none; }
+  .meta { color:var(--gold); font-size:13px; margin-left:auto; }
+  #report { background:var(--cream); margin:20px auto; max-width:1280px; padding:24px 28px 20px; }
+  .head h2 { margin:0; font-size:26px; color:var(--green); }
+  .head .sub { color:var(--gold); font-size:14px; margin-top:4px; }
+  .cards { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:18px 0 22px; }
+  .card { background:#fff; border:2px solid var(--gold); border-radius:14px; padding:14px 18px 14px 28px; position:relative; }
+  .card:before { content:""; position:absolute; left:12px; top:14px; bottom:14px; width:6px; background:var(--gold); border-radius:3px; }
+  .card .lab { color:var(--muted); font-size:14px; }
+  .card .val { font-size:40px; font-weight:800; margin-top:6px; line-height:1.1; }
+  .card .foot { color:var(--muted); font-size:13px; margin-top:4px; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  thead th { background:var(--green); color:#fff; font-weight:700; padding:12px 8px; text-align:right; white-space:nowrap; }
+  thead th.l, tbody td.l { text-align:left; }
+  thead th.c, tbody td.c { text-align:center; }
+  tbody td { padding:12px 8px; text-align:right; border-bottom:1px solid #DDD6C8; white-space:nowrap; }
+  tbody tr:nth-child(even) td { background:var(--alt); }
+  tbody tr.ko td { background:var(--kobg); }
+  tbody td.gap { font-weight:700; }
+  tbody td.gap.short { color:var(--red); background:var(--redbg); }
+  tbody td.gap.ko { color:var(--koFg); }
+  tbody td.ok { color:var(--green); }
+  tfoot td { background:#E8E0C8; font-weight:700; padding:12px 8px; text-align:right; }
+  .notes { color:var(--muted); font-size:13px; margin-top:14px; line-height:1.7; }
+  .err { color:var(--red); padding:20px; }
+  .panel { max-width:1280px; margin:20px auto 0; background:#fff; border:1px solid var(--gold); border-radius:12px; padding:14px 20px; }
+  .panel h3 { margin:0 0 4px; font-size:16px; color:var(--green); }
+  .panel .hint { color:var(--muted); font-size:13px; margin-bottom:10px; }
+  .panel .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:8px 16px; }
+  .panel label { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:14px; }
+  .panel input { width:110px; font:inherit; padding:6px 8px; border:1px solid var(--gold); border-radius:6px; text-align:right; }
+  @media (max-width:800px){ .cards{grid-template-columns:repeat(2,1fr);} .card .val{font-size:30px;} }
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>分行季業績責任額進度</h1>
+  <label>分行 <select id="branch"></select></label>
+  <label class="up">更新報表（.xlsx）<input id="file" type="file" accept=".xlsx"></label>
+  <button class="primary" id="btnPng">下載 PNG</button>
+  <button class="primary" id="btnPdf">下載 PDF</button>
+  <div class="meta" id="meta"></div>
+</div>
+<div id="honorPanel" class="panel"></div>
+<div id="report"><div id="content" class="err">載入中…</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const GRADE = { SRM1:1, SRM2:2, RM1:3, RM2:4 };
+let DATA = null;          // { report_date, quarter_period, year_period, branches }
+let CURRENT = '和平分行';
+
+const wan = (x) => (x / 1e4).toLocaleString('zh-TW', { minimumFractionDigits:1, maximumFractionDigits:1 });
+const pct = (x) => (x === null || x === undefined) ? '—' : (x * 100).toFixed(1) + '%';
+
+// column letter -> 0-based index (A=0 ... AO=40 ... BH=59 ...)
+function ci(letters) { let n = 0; for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; }
+const maskName = (n) => n; // names shown in full (private internal page)
+const num = (v) => { const n = Number(v); return (v === null || v === '' || isNaN(n)) ? 0 : n; };
+
+// build the same records as extract.py from a raw sheet (array of arrays)
+function recordsFromRows(rows) {
+  const C = { A:ci('A'), B:ci('B'), D:ci('D'), E:ci('E'), F:ci('F'), K:ci('K'), L:ci('L'), AO:ci('AO'), BH:ci('BH'), CB:ci('CB'), CC:ci('CC'), CD:ci('CD'), CE:ci('CE'), BJ:ci('BJ'), BK:ci('BK') };
+  const branches = {};
+  for (let r = 8; r < rows.length; r++) {
+    const row = rows[r] || [];
+    const name = row[C.F], branch = row[C.B];
+    if (!name || !branch) continue;
+    const rec = {
+      region: row[C.A] || '', grade: String(row[C.D] || '').trim(), name: maskName(String(name).trim()),
+      quarter_quota: num(row[C.K]), year_quota: num(row[C.L]),
+      ins_unverified: num(row[C.AO]), quarter_prod: num(row[C.BH]),
+      year_prod: num(row[C.CB]), year_rank: num(row[C.CD]), year_count: num(row[C.CE]),
+      q_rank: num(row[C.BJ]), q_count: num(row[C.BK]),
+    };
+    rec.quarter_total = rec.ins_unverified + rec.quarter_prod;
+    rec.gap = rec.quarter_quota - rec.quarter_total;
+    rec.ach = rec.quarter_quota ? rec.quarter_total / rec.quarter_quota : null;
+    rec.year_ach = rec.year_quota ? rec.year_prod / rec.year_quota : null;
+    (branches[branch] = branches[branch] || { region: rec.region, advisors: [] }).advisors.push(rec);
+  }
+  for (const b of Object.values(branches)) b.advisors.sort((a, c) => (GRADE[a.grade] || 9) - (GRADE[c.grade] || 9) || (c.ach || 0) - (a.ach || 0));
+  return branches;
+}
+
+const HONOR_KEY = 'branchProgress.honor';
+function loadHonor() { try { return JSON.parse(localStorage.getItem(HONOR_KEY) || '{}'); } catch (e) { return {}; } }
+function saveHonor(all) { try { localStorage.setItem(HONOR_KEY, JSON.stringify(all)); } catch (e) {} }
+function honorOf(branch, name) { const v = (loadHonor()[branch] || {})[name]; return (v === undefined || v === null || v === '') ? null : Number(v); }
+
+function renderHonorPanel(branch, adv) {
+  const box = $('honorPanel');
+  box.innerHTML = '<h3>榮譽目標設定（當季，萬元）</h3><div class="hint">輸入後會自動重算榮譽缺口。數字只存在這台瀏覽器，不會同步到其他人或其他裝置。</div><div class="grid"></div>';
+  const grid = box.querySelector('.grid');
+  for (const a of adv) {
+    const v = honorOf(branch, a.name);
+    const lab = document.createElement('label');
+    lab.innerHTML = `<span></span><input type="number" step="0.1" min="0">`;
+    lab.querySelector('span').textContent = `${a.name}（${a.grade}）`;
+    const inp = lab.querySelector('input');
+    inp.value = v === null ? '' : (v / 1e4).toFixed(1);
+    inp.addEventListener('change', () => {
+      const all = loadHonor(); all[branch] = all[branch] || {};
+      if (inp.value === '') delete all[branch][a.name]; else all[branch][a.name] = Math.round(Number(inp.value) * 1e4);
+      saveHonor(all); render();
+    });
+    grid.appendChild(lab);
+  }
+}
+
+function fillSelect() {
+  const sel = $('branch'); sel.innerHTML = '';
+  const names = Object.keys(DATA.branches).sort((a, b) => (DATA.branches[a].region || '').localeCompare(DATA.branches[b].region || '', 'zh-Hant') || a.localeCompare(b, 'zh-Hant'));
+  for (const n of names) { const o = document.createElement('option'); o.value = n; o.textContent = `${DATA.branches[n].region}｜${n}`; sel.appendChild(o); }
+  sel.value = names.includes(CURRENT) ? CURRENT : names[0];
+}
+
+function render() {
+  const b = DATA.branches[$('branch').value]; CURRENT = $('branch').value;
+  $('meta').textContent = `資料日 ${DATA.report_date}｜本季 ${DATA.quarter_period}`;
+  if (!b) { $('content').className = 'err'; $('content').textContent = '查無此分行資料'; return; }
+  const adv = b.advisors;
+  const sum = (f) => adv.reduce((s, a) => s + f(a), 0);
+  const quota = sum(a => a.quarter_quota), ins = sum(a => a.ins_unverified), prod = sum(a => a.quarter_prod);
+  const cum = ins + prod, gap = quota - cum, ach = quota ? cum / quota : 0;
+  const koN = adv.filter(a => a.gap <= 0).length;
+  const honorTotal = adv.reduce((s, a) => s + (honorOf(CURRENT, a.name) || 0), 0);
+  renderHonorPanel(CURRENT, adv);
+
+  const cards = `
+    <div class="cards">
+      <div class="card"><div class="lab">季責任額</div><div class="val">${wan(quota)}</div><div class="foot">萬元</div></div>
+      <div class="card"><div class="lab">本季累計</div><div class="val">${wan(cum)}</div><div class="foot">壽險（未核實）＋季總生產力</div></div>
+      <div class="card"><div class="lab">季達成率</div><div class="val" style="color:${ach>=1?'var(--green)':'var(--ink)'}">${pct(ach)}</div><div class="foot">本季累計 ÷ 季責任額</div></div>
+      <div class="card"><div class="lab">${gap>0?'缺口':'已超標'}</div><div class="val" style="color:${gap>0?'var(--red)':'var(--koFg)'}">${wan(Math.abs(gap))}</div><div class="foot">${koN}/${adv.length} 人 KO</div></div>
+    </div>`;
+
+  const rows = adv.map(a => {
+    const ko = a.gap <= 0;
+    const gapCell = ko ? `<td class="gap ko">KO ✓ 超標 ${wan(-a.gap)}</td>` : `<td class="gap short">${wan(a.gap)}</td>`;
+    const hv = honorOf(CURRENT, a.name);
+    const hGap = hv === null ? null : hv - a.quarter_total;
+    const hCell = hv === null ? '<td>—</td><td>—</td>' :
+      `<td>${wan(hv)}</td><td class="${hGap <= 0 ? 'ok' : ''}">${hGap <= 0 ? '已達成 超標 ' + wan(-hGap) : wan(hGap)}</td>`;
+    return `<tr class="${ko ? 'ko' : ''}">
+      <td class="l" style="font-weight:700">${a.name}</td><td class="c">${a.grade}</td>
+      <td>${wan(a.quarter_quota)}</td><td>${wan(a.ins_unverified)}</td><td>${wan(a.quarter_prod)}</td>
+      <td>${wan(a.quarter_total)}</td><td class="${(a.ach||0)>=1?'ok':''}">${pct(a.ach)}</td>
+      ${gapCell}
+      ${hCell}
+      <td>${wan(a.year_prod)}</td><td>${pct(a.year_ach)}</td>
+      <td>${a.q_rank} / ${a.q_count}</td><td>${a.year_rank} / ${a.year_count}</td></tr>`;
+  }).join('');
+
+  const table = `
+    <table>
+      <thead><tr>
+        <th class="l">理專</th><th class="c">職級</th><th>季責任額</th><th>壽險未核實</th><th>季總生產力</th>
+        <th>本季累計</th><th>達成率</th><th>缺口</th><th>榮譽目標</th><th>榮譽缺口</th><th>考核年累計</th><th>年達成率</th><th class="c">季排名</th><th class="c">年排名</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr><td class="l">分行合計</td><td></td><td>${wan(quota)}</td><td>${wan(ins)}</td><td>${wan(prod)}</td>
+        <td>${wan(cum)}</td><td>${pct(ach)}</td><td>${gap>0?'缺口 '+wan(gap):'超標 '+wan(-gap)}</td><td>${honorTotal ? wan(honorTotal) : '—'}</td><td>${honorTotal ? (honorTotal - cum > 0 ? '缺口 ' + wan(honorTotal - cum) : '超標 ' + wan(cum - honorTotal)) : '—'}</td><td></td><td></td><td></td><td></td></tr></tfoot>
+    </table>`;
+
+  const notes = `<div class="notes">說明：本季累計 ＝ 壽險（未核實）＋ 季總生產力；缺口 ＝ 季責任額 − 本季累計，已達成者標 KO。<br>
+    排名為全行同職級排名（依報表原始欄位）；季排名以季總生產力計，未含未核實壽險。金額以萬元顯示，四捨五入至小數第一位。</div>`;
+
+  $('content').className = '';
+  $('content').innerHTML = `<div class="head"><h2>${CURRENT}｜季業績責任額進度</h2>
+    <div class="sub">本季累計 ${DATA.quarter_period}　｜　資料日 ${DATA.report_date}　｜　單位：萬元</div></div>${cards}${table}${notes}`;
+}
+
+let DOWNLOADS = null;
+(async () => {
+  try { DOWNLOADS = await claude.use('downloads'); } catch (e) { DOWNLOADS = null; }
+})();
+
+function saveFile(filename, blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return Promise.resolve();
+}
+
+async function download(kind) {
+  const el = $('report');
+  const canvas = await html2canvas(el, { scale: 2, backgroundColor: '#FBF8F1' });
+  const base = `${CURRENT}_季責任額進度_${DATA.report_date}`;
+  try {
+    if (kind === 'png') {
+      const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+      await saveFile(base + '.png', blob);
+    } else {
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
+      const h = Math.min(ph, pw * canvas.height / canvas.width);
+      const w = h * canvas.width / canvas.height;
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (pw - w) / 2, 4, w, h);
+      await saveFile(base + '.pdf', new Blob([pdf.output('arraybuffer')], { type: 'application/pdf' }));
+    }
+  } catch (e) {
+    if (e && e.code !== 'declined') alert('下載失敗：' + (e.message || e.code || '未知錯誤'));
+  }
+}
+
+$('file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const buf = await f.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array' });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null, raw: true });
+  const branches = recordsFromRows(rows);
+  if (!Object.keys(branches).length) { alert('找不到理專資料，請確認是每日業績統計表'); return; }
+  DATA.branches = branches;
+  DATA.report_date = f.name.match(/(\d{3})\.(\d{1,2})\.(\d{1,2})/) ? (() => { const m = f.name.match(/(\d{3})\.(\d{1,2})\.(\d{1,2})/); return `${Number(m[1]) + 1911}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`; })() : DATA.report_date;
+  fillSelect(); render();
+});
+
+$('branch').addEventListener('change', render);
+$('btnPng').addEventListener('click', () => download('png'));
+$('btnPdf').addEventListener('click', () => download('pdf'));
+
+DATA = { report_date: '', quarter_period: '2026-12-01 ~ 2027-02-28', branches: {} };
+$('content').className = 'err';
+$('content').textContent = '請點上方「更新報表（.xlsx）」選擇每日理專業績統計表。檔案只在你的瀏覽器內處理，不會上傳到任何伺服器。';
+fillSelect(); render();
+</script>
+</body>
+</html>
