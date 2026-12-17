@@ -49,6 +49,24 @@
   .bars .fill { background:var(--green); height:100%; }
   .bars .fill.gold { background:var(--gold); }
   .bars .fill.neg { background:var(--red); }
+  .bars .row.me span:first-child { font-weight:800; color:var(--red); }
+  .bars .row.me .track { outline:2px solid var(--red); }
+  .tabs { display:flex; gap:6px; }
+  .tab { font:inherit; border-radius:999px; border:1px solid var(--gold); background:transparent; color:#fff; padding:7px 16px; cursor:pointer; }
+  .tab.on { background:var(--gold); color:#fff; font-weight:700; }
+  .ctlwrap { display:contents; }
+  .notice { max-width:1280px; margin:10px auto 0; background:#FFF8E1; border:1px solid var(--gold); border-radius:10px; padding:8px 14px; font-size:13px; color:var(--muted); }
+  #viewBranch { font-size:17px; }
+  #viewBranch .bar { position:static; }
+  #viewBranch .notice { font-size:14px; }
+  .ctl { display:inline-flex; align-items:center; gap:8px; margin:6px 14px 6px 0; }
+  .ctl select, .ctl input { font:inherit; padding:8px 10px; border:1px solid var(--gold); border-radius:8px; background:#fff; }
+  .ctl button { font:inherit; border-radius:8px; border:1px solid var(--gold); background:var(--gold); color:#fff; padding:8px 14px; cursor:pointer; }
+  .bigcards { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:14px 0; }
+  .bigcards .card .val { font-size:34px; }
+  .sumtab td, .sumtab th { padding:10px 8px; font-size:16px; }
+  details.full summary { cursor:pointer; color:var(--green); font-weight:700; margin:12px 0; font-size:16px; }
+  .bars .row { grid-template-columns:200px 1fr 170px; }
   .panel { max-width:1280px; margin:20px auto 0; background:#fff; border:1px solid var(--gold); border-radius:12px; padding:14px 20px; }
   .panel h3 { margin:0 0 4px; font-size:16px; color:var(--green); }
   .panel .hint { color:var(--muted); font-size:13px; margin-bottom:10px; }
@@ -60,19 +78,34 @@
 </head>
 <body>
 <div class="bar">
-  <h1>分行季業績責任額進度</h1>
-  <label>分行 <input id="branchSearch" placeholder="輸入分行名稱或區域…" style="width:150px;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--gold)"> <select id="branch"></select></label>
-  <label class="up">更新報表（.xlsx）<input id="file" type="file" accept=".xlsx"></label>
-  <button class="primary" id="btnPng">下載 PNG</button>
-  <button class="primary" id="btnPdf">下載 PDF</button>
+  <h1 id="pageTitle">分行季業績責任額進度</h1>
+  <div class="tabs"><button class="tab on" data-tab="advisor">理專</button><button class="tab" data-tab="branch">分行</button></div>
+  <span id="advCtl" class="ctlwrap">
+    <label>分行 <input id="branchSearch" placeholder="輸入分行名稱或區域…" style="width:150px;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--gold)"> <select id="branch"></select></label>
+    <label class="up">匯入報表名稱：理專業績統計表日報<input id="file" type="file" accept=".xlsx"></label>
+    <button class="primary" id="btnPng">下載 PNG</button>
+    <button class="primary" id="btnPdf">下載 PDF</button>
+  </span>
   <div class="meta" id="meta"></div>
 </div>
+<div id="viewAdvisor">
+<div class="notice">僅供數據研究參考，適用內部使用。本頁為即時追蹤，計算與考核定義若有差異，以正式考核為準。</div>
 <nav class="jump"><a href="#report">業績責任進度</a><a href="#sec-speed">缺口速度</a><a href="#sec-mix">產品組合</a><a href="#sec-conc">集中度</a></nav>
 <div id="honorPanel" class="panel"></div>
 <div id="report"><div id="content" class="err">載入中…</div></div>
 <div id="sec-speed" class="panel section"></div>
 <div id="sec-mix" class="panel section"></div>
 <div id="sec-conc" class="panel section"></div>
+</div>
+<div id="viewBranch" style="display:none">
+  <div class="bar">
+    <label class="up">匯入報表名稱：分行 財管業績統計表日報<input id="bfile" type="file" accept=".xlsx"></label>
+    <div class="meta" id="bmeta"></div>
+  </div>
+  <div class="notice">僅供數據研究參考，適用內部使用。本頁為即時追蹤，計算與考核定義若有差異，以正式考核為準。考核期間：12 月至隔年 11 月。</div>
+  <div id="bcontrols" class="panel"></div>
+  <div id="bcontent"><div class="err">請點上方「匯入報表名稱：分行 財管業績統計表日報」選擇檔案。檔案只在你的瀏覽器內處理，不會上傳到任何伺服器。</div></div>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
@@ -81,6 +114,17 @@
 const $ = (id) => document.getElementById(id);
 const GRADE = { SRM1:1, SRM2:2, RM1:3, RM2:4 };
 let DATA = null;          // { report_date, quarter_period, year_period, branches }
+let TAB = 'advisor';
+function setTab(t) {
+  TAB = t;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  $('viewAdvisor').style.display = t === 'advisor' ? '' : 'none';
+  $('viewBranch').style.display = t === 'branch' ? '' : 'none';
+  $('advCtl').style.display = t === 'advisor' ? 'contents' : 'none';
+  $('meta').style.display = t === 'advisor' ? '' : 'none';
+  $('pageTitle').textContent = t === 'advisor' ? '分行季業績責任額進度' : '分行業績比較';
+}
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 let CURRENT = '和平分行';
 
 const wan = (x) => (x / 1e4).toLocaleString('zh-TW', { minimumFractionDigits:1, maximumFractionDigits:1 });
@@ -417,6 +461,178 @@ DATA = { report_date: '', quarter_start: '2026-12-01', quarter_end: '2027-02-28'
 $('content').className = 'err';
 $('content').textContent = '請點上方「更新報表（.xlsx）」選擇每日理專業績統計表。檔案只在你的瀏覽器內處理，不會上傳到任何伺服器。';
 fillSelect(); render();
+// ================= 分行分頁 =================
+const BR = { report_date: '', branches: [] };
+const BR_HONOR_KEY = 'branchProgress.branchHonor';
+const BR_PRODUCTS = [['基金','AQ'],['ETF','AR'],['特金債券','AS'],['自營債券','AT'],['組合式商品','AU'],['FX收益','AV'],['壽險','AW'],['其他','AX']];
+
+function brFileDate(name) {
+  const m = name.match(/(\d{3})\.(\d{1,2})\.(\d{1,2})/);
+  return m ? `${Number(m[1]) + 1911}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
+}
+function brRecords(rows) {
+  const out = [];
+  for (let r = 8; r < rows.length; r++) {
+    const row = rows[r] || [];
+    const code = row[ci('C')], name = row[ci('D')];
+    if (!code || !name) continue;
+    const products = {};
+    for (const [k, c] of BR_PRODUCTS) products[k] = num(row[ci(c)]);
+    out.push({
+      code: String(code).trim(), name: String(name).trim(),
+      area: String(row[ci('B')] || '').trim(), leader: String(row[ci('A')] || '').trim(),
+      class: String(row[ci('E')] || '').trim() || null,
+      advisors: num(row[ci('F')]), aum: num(row[ci('K')]), roa: num(row[ci('M')]),
+      core: num(row[ci('AL')]),        // 考核年累計（核實）
+      unv: num(row[ci('AJ')]),         // 本月壽險未核實（考核年目前僅含 12 月，等同考核年未核實）
+      target: num(row[ci('AM')]),      // 原年度目標
+      insTarget: num(row[ci('BL')]),
+      products,
+    });
+  }
+  return out;
+}
+function brHonorAll() { try { return JSON.parse(localStorage.getItem(BR_HONOR_KEY) || '{}'); } catch (e) { return {}; } }
+function brHonor(code) { const v = brHonorAll()[code]; return (v === undefined || v === null || v === '') ? null : Number(v); }
+
+// 純計算：可獨立測試
+function brValue(b, metric, basis) {
+  const total = b.core + (basis === 'unv' ? b.unv : 0);
+  if (metric === 'abs') return total;
+  return b.target > 0 ? total / b.target : null;
+}
+function brCompute(b, cls, metric, basis) {
+  const pool = BR.branches.filter(x => x.class === cls);
+  const ranked = pool.map(x => ({ x, v: brValue(x, metric, basis) })).filter(o => o.v !== null).sort((p, q) => q.v - p.v);
+  const mine = brValue(b, metric, basis);
+  const avg = ranked.length ? ranked.reduce((s, o) => s + o.v, 0) / ranked.length : null;
+  const others = ranked.filter(o => o.x.code !== b.code);
+  const rank = mine === null ? null : 1 + others.filter(o => o.v > mine).length;
+  const N = others.length + 1;
+  // product mix: branch vs class (shares of 核實)
+  const sumBy = (list, k) => list.reduce((s, x) => s + x.products[k], 0);
+  const classCore = pool.reduce((s, x) => s + x.core, 0);
+  const mix = BR_PRODUCTS.map(([k]) => ({
+    k, mine: b.core ? b.products[k] / b.core : null, cls: classCore ? sumBy(pool, k) / classCore : null,
+  }));
+  return {
+    pool, ranked, mine, avg, rank, N, mix,
+    first: ranked[0] || null, second: ranked[1] || null,
+    lastTwo: ranked.slice(-2), lastThree: ranked.slice(-3),
+  };
+}
+
+function brFmt(metric, v) {
+  if (v === null || v === undefined) return '—';
+  return metric === 'abs' ? wan(v) + ' 萬' : (v * 100).toFixed(1) + '%';
+}
+
+function brSetup() {
+  const sel = $('bSelect'), prev = sel.value;
+  const q = ($('bSearch').value || '').trim();
+  const list = BR.branches.filter(b => !q || b.name.includes(q) || b.area.includes(q) || (b.class || '').includes(q));
+  sel.innerHTML = '';
+  for (const b of list) { const o = document.createElement('option'); o.value = b.code; o.textContent = `${b.class || '—'}｜${b.area}｜${b.name}`; sel.appendChild(o); }
+  if (list.length) sel.value = list.some(b => b.code === prev) ? prev : list[0].code;
+  const cur = BR.branches.find(b => b.code === sel.value);
+  const cs = $('bClass');
+  if (cur && cs.dataset.branch !== cur.code) { cs.value = cur.class || ''; cs.dataset.branch = cur.code; }
+  const hv = cur ? brHonor(cur.code) : null;
+  $('bHonor').value = hv === null ? '' : (hv / 1e4).toFixed(1);
+}
+
+function brBuildControls() {
+  const classes = [...new Set(BR.branches.map(b => b.class).filter(Boolean))].sort();
+  $('bcontrols').innerHTML = `
+    <div class="ctl">搜尋 <input id="bSearch" placeholder="分行名稱、區域或類別" style="width:200px"></div>
+    <div class="ctl">分行 <select id="bSelect" style="min-width:300px"></select></div>
+    <div class="ctl">比較類別 <select id="bClass">${classes.map(c => `<option value="${c}">${c} 類</option>`).join('')}</select></div>
+    <div class="ctl">指標 <select id="bMetric"><option value="pct">達成率（%）</option><option value="abs">絕對金額（萬元）</option></select></div>
+    <div class="ctl">口徑 <select id="bBasis"><option value="core">核實</option><option value="unv">含未核實（核實＋壽險未核實）</option></select></div>
+    <div class="ctl">我的年度榮譽目標（萬元） <input id="bHonor" type="number" step="0.1" min="0" style="width:120px"> <button id="bHonorSave">儲存</button></div>`;
+  $('bSearch').addEventListener('input', () => { brSetup(); brRender(); });
+  $('bSelect').addEventListener('change', () => { brSetup(); brRender(); });
+  for (const id of ['bClass', 'bMetric', 'bBasis']) $(id).addEventListener('change', brRender);
+  $('bHonorSave').addEventListener('click', () => {
+    const cur = $('bSelect').value; const all = brHonorAll(); const v = $('bHonor').value.trim();
+    if (v === '') delete all[cur]; else all[cur] = Math.round(Number(v) * 1e4);
+    try { localStorage.setItem(BR_HONOR_KEY, JSON.stringify(all)); } catch (e) {}
+    brRender();
+  });
+}
+
+function brRender() {
+  const b = BR.branches.find(x => x.code === $('bSelect').value);
+  if (!b) { $('bcontent').innerHTML = '<div class="err">查無分行資料</div>'; return; }
+  const cls = $('bClass').value || b.class;
+  const metric = $('bMetric').value, basis = $('bBasis').value;
+  const c = brCompute(b, cls, metric, basis);
+  const honor = brHonor(b.code);
+  const totalCore = b.core, totalUnv = b.unv, totalAll = b.core + b.unv;
+  const pctOf = (x, t) => (t > 0 ? (x / t * 100).toFixed(1) + '%' : '—');
+
+  const cards = `<div class="bigcards">
+    <div class="card"><div class="lab">考核年累計（核實）</div><div class="val">${wan(totalCore)}</div><div class="foot">萬元　達成率 ${pctOf(totalCore, b.target)}</div></div>
+    <div class="card"><div class="lab">含壽險未核實</div><div class="val">${wan(totalAll)}</div><div class="foot">萬元　達成率 ${pctOf(totalAll, b.target)}</div></div>
+    <div class="card"><div class="lab">原年度目標</div><div class="val">${wan(b.target)}</div><div class="foot">萬元　壽險未核實 ${wan(totalUnv)} 萬</div></div>
+    <div class="card"><div class="lab">我的榮譽目標</div><div class="val" style="color:${honor ? 'var(--green)' : 'var(--muted)'}">${honor ? wan(honor) : '未設定'}</div><div class="foot">${honor ? `達成率 ${pctOf(basis === 'unv' ? totalAll : totalCore, honor)}　缺口 ${wan(Math.max(0, honor - (basis === 'unv' ? totalAll : totalCore)))} 萬` : '在上方輸入後儲存'}</div></div>
+  </div>`;
+
+  const maxV = Math.max(...c.ranked.map(o => Math.abs(o.v)), 1e-9);
+  const row = (name, v, cls2) => `<div class="row ${cls2 || ''}"><span>${name}</span>
+      <div class="track"><div class="fill ${v < 0 ? 'neg' : ''}" style="width:${Math.max(0, Math.min(100, Math.abs(v) / maxV * 100)).toFixed(1)}%"></div></div>
+      <span>${brFmt(metric, v)}</span></div>`;
+  const items = c.ranked.map(o => row(o.x.name, o.v, o.x.code === b.code ? 'me' : ''));
+  const bars = c.ranked.slice(0, 5).map(o => row(o.x.name, o.v, o.x.code === b.code ? 'me' : '')).join('');
+  const mineInList = c.mine !== null && !c.ranked.some(o => o.x.code === b.code);
+  const note = (b.class !== cls) ? `<div class="sub">本分行類別為 ${b.class || '—'} 類，目前以 ${cls} 類比較（僅供參考）。</div>` : '';
+
+  const gap = (a) => (c.mine === null || a === null) ? '—' : (metric === 'abs' ? wan(a - c.mine) + ' 萬' : ((a - c.mine) * 100).toFixed(1) + ' 個百分點');
+  const nm = (o) => o ? `${o.x.name}（${brFmt(metric, o.v)}）` : '—';
+  const sumTab = `<table class="sumtab"><thead><tr><th class="l">本分行</th><th>類別平均</th><th>第一名</th><th>第二名</th><th>倒數第二</th><th>倒數第三</th><th>名次</th></tr></thead>
+    <tbody><tr><td class="l" style="font-weight:800;color:var(--red)">${brFmt(metric, c.mine)}</td><td>${brFmt(metric, c.avg)}</td>
+      <td>${nm(c.first)}</td><td>${nm(c.second)}</td>
+      <td>${c.lastTwo.map(o => o.x.name).join('、') || '—'}</td><td>${c.lastThree.map(o => o.x.name).join('、') || '—'}</td>
+      <td>${c.rank === null ? '—' : `${c.rank} / ${c.N}`}</td></tr></tbody></table>
+    <div class="notes">與第一名差距 ${gap(c.first ? c.first.v : null)}；與第二名差距 ${gap(c.second ? c.second.v : null)}；與類別平均差距 ${gap(c.avg)}。</div>`;
+
+  const mixRows = c.mix.map(m => `<div class="row"><span>${m.k}</span>
+      <div class="track"><div class="fill" style="width:${Math.max(0, (m.mine || 0) * 100).toFixed(1)}%"></div></div>
+      <span>本分行 ${m.mine === null ? '—' : (m.mine * 100).toFixed(1) + '%'}｜${cls}類 ${m.cls === null ? '—' : (m.cls * 100).toFixed(1) + '%'}</span></div>`).join('');
+
+  $('bcontent').innerHTML = `
+    <div class="head"><h2>${b.name}｜${b.class || '—'} 類｜${b.area}</h2>
+      <div class="sub">負責人 ${b.leader}　理專 ${b.advisors} 人　AUM ${b.aum.toFixed(1)} 億　ROA ${b.roa ? b.roa.toFixed(2) + '%' : '—'}　資料日 ${BR.report_date}</div></div>
+    ${cards}
+    <div class="panel section"><h2>與同類分行比較（${cls} 類，共 ${c.N} 家）</h2>
+      ${note}
+      <div class="sub">指標：${metric === 'abs' ? '絕對金額' : '達成率'}；口徑：${basis === 'unv' ? '含壽險未核實' : '核實'}。紅色為本分行。</div>
+      ${sumTab}
+      <div class="bars" style="margin-top:14px"><h3 style="margin:8px 0;color:var(--green)">前五名與本分行</h3>${bars}
+        ${mineInList ? '' : ''}</div>
+      <details class="full"><summary>展開全部 ${c.N} 家</summary><div class="bars">${items.join('')}</div></details>
+    </div>
+    <div class="panel section"><h2>產品組合（核實）</h2>
+      <div class="sub">深綠為本分行占比，同一列右側為 ${cls} 類合計占比。不含壽險未核實。</div>
+      <div class="bars">${mixRows}</div>
+    </div>`;
+}
+
+
+$('bfile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null, raw: true });
+  const branches = brRecords(rows);
+  if (!branches.length) { alert('找不到分行資料，請確認是「分行 財管業績統計表日報」'); return; }
+  BR.branches = branches;
+  BR.report_date = brFileDate(f.name) || '';
+  $('bmeta').textContent = `資料日 ${BR.report_date}　共 ${branches.length} 家分行`;
+  if (!$('bcontrols').innerHTML.trim()) brBuildControls();
+  $('bcontent').className = '';
+  brSetup(); brRender();
+});
+
 </script>
 </body>
 </html>
