@@ -132,7 +132,7 @@ const pct = (x) => (x === null || x === undefined) ? '—' : (x * 100).toFixed(1
 
 // column letter -> 0-based index (A=0 ... AO=40 ... BH=59 ...)
 function ci(letters) { let n = 0; for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; }
-const maskName = (n) => n; // names shown in full (private internal page)
+const maskName = (n) => (n.length === 3 ? n[0] + '○' + n.slice(2) : n); // 理專姓名遮罩：中間一字以「○」顯示
 const num = (v) => { const n = Number(v); return (v === null || v === '' || isNaN(n)) ? 0 : n; };
 
 // build the same records as extract.py from a raw sheet (array of arrays)
@@ -548,11 +548,10 @@ function brBuildControls() {
     <div class="ctl">分行 <select id="bSelect" style="min-width:300px"></select></div>
     <div class="ctl">比較類別 <select id="bClass">${classes.map(c => `<option value="${c}">${c} 類</option>`).join('')}</select></div>
     <div class="ctl">指標 <select id="bMetric"><option value="pct">達成率（%）</option><option value="abs">絕對金額（萬元）</option></select></div>
-    <div class="ctl">口徑 <select id="bBasis"><option value="core">核實</option><option value="unv">含未核實（核實＋壽險未核實）</option></select></div>
     <div class="ctl">我的年度榮譽目標（萬元） <input id="bHonor" type="number" step="0.1" min="0" style="width:120px"> <button id="bHonorSave">儲存</button></div>`;
   $('bSearch').addEventListener('input', () => { brSetup(); brRender(); });
   $('bSelect').addEventListener('change', () => { brSetup(); brRender(); });
-  for (const id of ['bClass', 'bMetric', 'bBasis']) $(id).addEventListener('change', brRender);
+  for (const id of ['bClass', 'bMetric']) $(id).addEventListener('change', brRender);
   $('bHonorSave').addEventListener('click', () => {
     const cur = $('bSelect').value; const all = brHonorAll(); const v = $('bHonor').value.trim();
     if (v === '') delete all[cur]; else all[cur] = Math.round(Number(v) * 1e4);
@@ -561,63 +560,79 @@ function brBuildControls() {
   });
 }
 
+function brBlock(b, cls, metric, basis, title, desc) {
+  const c = brCompute(b, cls, metric, basis);
+  const others = c.ranked.filter(o => o.x.code !== b.code);
+  const ahead = others.filter(o => c.mine !== null && o.v > c.mine).sort((p, q) => p.v - q.v).slice(0, 3);   // 贏我的，最接近我的三家
+  const behind = others.filter(o => c.mine !== null && o.v < c.mine).sort((p, q) => q.v - p.v).slice(0, 3);  // 輸給我的，最接近我的三家
+  const shown = [...ahead, ...behind].map(o => Math.abs(o.v)).concat(c.mine !== null ? [Math.abs(c.mine)] : []);
+  const maxV = Math.max(...shown, 1e-9);
+  const gapTxt = (v) => (c.mine === null ? '—' : (metric === 'abs' ? wan(Math.abs(v - c.mine)) + ' 萬' : (Math.abs(v - c.mine) * 100).toFixed(1) + ' 個百分點'));
+  const line = (o, kind) => `<div class="row ${kind}"><span>${o.x.name}</span>
+      <div class="track"><div class="fill ${kind === 'lose' ? 'gold' : ''}" style="width:${(Math.abs(o.v) / maxV * 100).toFixed(1)}%"></div></div>
+      <span>${brFmt(metric, o.v)}｜差 ${gapTxt(o.v)}</span></div>`;
+  const mineRow = `<div class="row me"><span>本分行（${b.name}）</span>
+      <div class="track"><div class="fill" style="width:${c.mine === null ? 0 : (Math.abs(c.mine) / maxV * 100).toFixed(1)}%"></div></div>
+      <span>${brFmt(metric, c.mine)}</span></div>`;
+  return `<div class="panel section">
+    <h2>${title}</h2>
+    <div class="sub">${desc}</div>
+    <div class="sub">名次 <b>${c.rank === null ? '—' : c.rank + ' / ' + c.N}</b>　類別平均 <b>${brFmt(metric, c.avg)}</b></div>
+    <div class="bars">
+      <h3 style="margin:8px 0;color:var(--green)">贏我的（由近到遠，最多三家）</h3>
+      ${ahead.length ? ahead.slice().reverse().map(o => line(o, 'win')).join('') : '<div class="sub">目前沒有贏過我的分行</div>'}
+      <h3 style="margin:14px 0 8px;color:var(--red)">本分行</h3>
+      ${mineRow}
+      <h3 style="margin:14px 0 8px;color:var(--muted)">輸我的（由近到遠，最多三家）</h3>
+      ${behind.length ? behind.map(o => line(o, 'lose')).join('') : '<div class="sub">目前沒有輸給我的分行</div>'}
+    </div>
+  </div>`;
+}
+
 function brRender() {
   const b = BR.branches.find(x => x.code === $('bSelect').value);
   if (!b) { $('bcontent').innerHTML = '<div class="err">查無分行資料</div>'; return; }
   const cls = $('bClass').value || b.class;
-  const metric = $('bMetric').value, basis = $('bBasis').value;
-  const c = brCompute(b, cls, metric, basis);
+  const metric = $('bMetric').value;
   const honor = brHonor(b.code);
-  const totalCore = b.core, totalUnv = b.unv, totalAll = b.core + b.unv;
   const pctOf = (x, t) => (t > 0 ? (x / t * 100).toFixed(1) + '%' : '—');
+  const totalCore = b.core, totalAll = b.core + b.unv;
 
   const cards = `<div class="bigcards">
-    <div class="card"><div class="lab">考核年累計（核實）</div><div class="val">${wan(totalCore)}</div><div class="foot">萬元　達成率 ${pctOf(totalCore, b.target)}</div></div>
-    <div class="card"><div class="lab">含壽險未核實</div><div class="val">${wan(totalAll)}</div><div class="foot">萬元　達成率 ${pctOf(totalAll, b.target)}</div></div>
-    <div class="card"><div class="lab">原年度目標</div><div class="val">${wan(b.target)}</div><div class="foot">萬元　壽險未核實 ${wan(totalUnv)} 萬</div></div>
-    <div class="card"><div class="lab">我的榮譽目標</div><div class="val" style="color:${honor ? 'var(--green)' : 'var(--muted)'}">${honor ? wan(honor) : '未設定'}</div><div class="foot">${honor ? `達成率 ${pctOf(basis === 'unv' ? totalAll : totalCore, honor)}　缺口 ${wan(Math.max(0, honor - (basis === 'unv' ? totalAll : totalCore)))} 萬` : '在上方輸入後儲存'}</div></div>
+    <div class="card"><div class="lab">核實累計（實際已核實）</div><div class="val">${wan(totalCore)}</div><div class="foot">萬元　達成率 ${pctOf(totalCore, b.target)}</div></div>
+    <div class="card"><div class="lab">含保險未核實加總</div><div class="val">${wan(totalAll)}</div><div class="foot">萬元　達成率 ${pctOf(totalAll, b.target)}</div></div>
+    <div class="card"><div class="lab">原年度目標</div><div class="val">${wan(b.target)}</div><div class="foot">萬元　其中壽險未核實 ${wan(b.unv)} 萬</div></div>
+    <div class="card"><div class="lab">我的年度榮譽目標</div><div class="val" style="color:${honor ? 'var(--green)' : 'var(--muted)'}">${honor ? wan(honor) : '未設定'}</div><div class="foot">${honor ? `核實達成 ${pctOf(totalCore, honor)}｜含未核實 ${pctOf(totalAll, honor)}` : '在上方輸入後儲存'}</div></div>
   </div>`;
 
-  const maxV = Math.max(...c.ranked.map(o => Math.abs(o.v)), 1e-9);
-  const row = (name, v, cls2) => `<div class="row ${cls2 || ''}"><span>${name}</span>
-      <div class="track"><div class="fill ${v < 0 ? 'neg' : ''}" style="width:${Math.max(0, Math.min(100, Math.abs(v) / maxV * 100)).toFixed(1)}%"></div></div>
-      <span>${brFmt(metric, v)}</span></div>`;
-  const items = c.ranked.map(o => row(o.x.name, o.v, o.x.code === b.code ? 'me' : ''));
-  const bars = c.ranked.slice(0, 5).map(o => row(o.x.name, o.v, o.x.code === b.code ? 'me' : '')).join('');
-  const mineInList = c.mine !== null && !c.ranked.some(o => o.x.code === b.code);
   const note = (b.class !== cls) ? `<div class="sub">本分行類別為 ${b.class || '—'} 類，目前以 ${cls} 類比較（僅供參考）。</div>` : '';
+  const explain = `<div class="notice">百分比＝達成率＝年度累計 ÷ 原年度目標。「核實」只計已核實的金額；「含保險未核實」再加上壽險未核實。指標若選「絕對金額」，則直接比較萬元數字。</div>`;
 
-  const gap = (a) => (c.mine === null || a === null) ? '—' : (metric === 'abs' ? wan(a - c.mine) + ' 萬' : ((a - c.mine) * 100).toFixed(1) + ' 個百分點');
-  const nm = (o) => o ? `${o.x.name}（${brFmt(metric, o.v)}）` : '—';
-  const sumTab = `<table class="sumtab"><thead><tr><th class="l">本分行</th><th>類別平均</th><th>第一名</th><th>第二名</th><th>倒數第二</th><th>倒數第三</th><th>名次</th></tr></thead>
-    <tbody><tr><td class="l" style="font-weight:800;color:var(--red)">${brFmt(metric, c.mine)}</td><td>${brFmt(metric, c.avg)}</td>
-      <td>${nm(c.first)}</td><td>${nm(c.second)}</td>
-      <td>${c.lastTwo.map(o => o.x.name).join('、') || '—'}</td><td>${c.lastThree.map(o => o.x.name).join('、') || '—'}</td>
-      <td>${c.rank === null ? '—' : `${c.rank} / ${c.N}`}</td></tr></tbody></table>
-    <div class="notes">與第一名差距 ${gap(c.first ? c.first.v : null)}；與第二名差距 ${gap(c.second ? c.second.v : null)}；與類別平均差距 ${gap(c.avg)}。</div>`;
-
-  const mixRows = c.mix.map(m => `<div class="row"><span>${m.k}</span>
-      <div class="track"><div class="fill" style="width:${Math.max(0, (m.mine || 0) * 100).toFixed(1)}%"></div></div>
-      <span>本分行 ${m.mine === null ? '—' : (m.mine * 100).toFixed(1) + '%'}｜${cls}類 ${m.cls === null ? '—' : (m.cls * 100).toFixed(1) + '%'}</span></div>`).join('');
+  const mix = (() => {
+    const pool = BR.branches.filter(x => x.class === cls);
+    const classCore = pool.reduce((s, x) => s + x.core, 0);
+    return BR_PRODUCTS.map(([k]) => {
+      const mine = b.core ? b.products[k] / b.core : null;
+      const cl = classCore ? pool.reduce((s, x) => s + x.products[k], 0) / classCore : null;
+      return `<div class="row"><span>${k}</span>
+        <div class="track"><div class="fill" style="width:${Math.max(0, (mine || 0) * 100).toFixed(1)}%"></div></div>
+        <span>本分行 ${mine === null ? '—' : (mine * 100).toFixed(1) + '%'}｜${cls}類 ${cl === null ? '—' : (cl * 100).toFixed(1) + '%'}</span></div>`;
+    }).join('');
+  })();
 
   $('bcontent').innerHTML = `
     <div class="head"><h2>${b.name}｜${b.class || '—'} 類｜${b.area}</h2>
       <div class="sub">負責人 ${b.leader}　理專 ${b.advisors} 人　AUM ${b.aum.toFixed(1)} 億　ROA ${b.roa ? b.roa.toFixed(2) + '%' : '—'}　資料日 ${BR.report_date}</div></div>
     ${cards}
-    <div class="panel section"><h2>與同類分行比較（${cls} 類，共 ${c.N} 家）</h2>
-      ${note}
-      <div class="sub">指標：${metric === 'abs' ? '絕對金額' : '達成率'}；口徑：${basis === 'unv' ? '含壽險未核實' : '核實'}。紅色為本分行。</div>
-      ${sumTab}
-      <div class="bars" style="margin-top:14px"><h3 style="margin:8px 0;color:var(--green)">前五名與本分行</h3>${bars}
-        ${mineInList ? '' : ''}</div>
-      <details class="full"><summary>展開全部 ${c.N} 家</summary><div class="bars">${items.join('')}</div></details>
-    </div>
+    ${explain}
+    ${note}
+    ${brBlock(b, cls, metric, 'core', `核實比較（${cls} 類，指標：${metric === 'abs' ? '絕對金額' : '達成率'}）`, '只看已核實的年度累計。')}
+    ${brBlock(b, cls, metric, 'unv', `含保險未核實比較（${cls} 類，指標：${metric === 'abs' ? '絕對金額' : '達成率'}）`, '年度累計加上壽險未核實的加總。')}
     <div class="panel section"><h2>產品組合（核實）</h2>
-      <div class="sub">深綠為本分行占比，同一列右側為 ${cls} 類合計占比。不含壽險未核實。</div>
-      <div class="bars">${mixRows}</div>
+      <div class="sub">深綠為本分行占比，右側為 ${cls} 類合計占比。不含壽險未核實。</div>
+      <div class="bars">${mix}</div>
     </div>`;
 }
-
 
 $('bfile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
