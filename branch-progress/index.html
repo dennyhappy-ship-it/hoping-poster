@@ -395,8 +395,8 @@ function renderMix(adv) {
   // grade totals across all branches (aggregates only, no names)
   const grade = {};
   for (const br of Object.values(DATA.branches)) for (const a of br.advisors) {
-    const g = grade[a.grade] = grade[a.grade] || { bh: 0 };
-    g.bh += a.quarter_prod;
+    const g = grade[a.grade] = grade[a.grade] || { bh: 0, n: 0 };
+    g.bh += a.quarter_prod; g.n += 1;
     for (const [, k] of CATS) g[k] = (g[k] || 0) + a[k];
   }
   const share = (v, bh) => (bh ? (v / bh * 100).toFixed(1) + '%' : '—');
@@ -407,12 +407,13 @@ function renderMix(adv) {
       <td>${wan(a.quarter_prod)}</td><td>${wan(a.ins_unverified)}</td>
       <td>${share(a.ins_unverified, a.quarter_total)}</td></tr>`).join('');
   const grades = [...new Set(adv.map(a => a.grade))];
-  const gRows = grades.map(gr => { const g = grade[gr] || { bh: 0 };
-    return `<tr style="background:#E8E0C8"><td class="l" style="font-weight:700">全行 ${gr} 合計</td><td class="c">${gr}</td>
+  const gRows = grades.map(gr => { const g = grade[gr] || { bh: 0, n: 0 };
+    const avg = g.n ? g.bh / g.n : 0;
+    return `<tr style="background:#E8E0C8"><td class="l" style="font-weight:700">全行 ${gr} 平均（${g.n} 人）</td><td class="c">${gr}</td>
       ${CATS.map(([, k]) => `<td>${share(g[k] || 0, g.bh)}</td>`).join('')}
-      <td>${wan(g.bh)}</td><td colspan="2"></td></tr>`; }).join('');
+      <td>${wan(avg)}（每人）</td><td colspan="2"></td></tr>`; }).join('');
   el.innerHTML = `<h2>產品組合（季總生產力，不含壽險未核實）</h2>
-    <div class="sub">各商品占季總生產力的比例。壽險未核實獨立列在最右邊，不計入這些比例。下方是全行同職級合計，可以對照。注意：轉介金額可能為負數（退件或沖銷）。</div>
+    <div class="sub">各商品占季總生產力的比例。壽險未核實獨立列在最右邊，不計入這些比例。下方是全行同職級列：金額為每人平均，占比為全行金額加總後計算。注意：轉介金額可能為負數（退件或沖銷）。</div>
     <div style="overflow-x:auto"><table><thead>${head}</thead><tbody>${rows}${gRows}</tbody></table></div>`;
 }
 
