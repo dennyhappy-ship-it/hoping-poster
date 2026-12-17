@@ -308,11 +308,7 @@ const ymdStr = (t) => new Date(t).toISOString().slice(0, 10);
 const fmt2 = (x) => (x / 1e4).toFixed(2);
 const HOLIDAY_KEY = 'branchProgress.holidays';
 const DEFAULT_HOLIDAYS = '2027-01-01';
-function holidaySet() {
-  let v = DEFAULT_HOLIDAYS;
-  try { v = localStorage.getItem(HOLIDAY_KEY) || DEFAULT_HOLIDAYS; } catch (e) {}
-  return new Set(v.split(/[,，\s]+/).filter(Boolean));
-}
+function holidaySet() { return new Set(); }   // 不扣除假日，工作天僅計算週一至週五
 function workdaysBetween(a, b) {               // inclusive, Mon–Fri, minus holidays
   const H = holidaySet(); let n = 0;
   for (let t = a; t <= b; t += DAY) {
@@ -345,49 +341,30 @@ function renderExtras() {
 function renderSpeed(adv) {
   const el = $('sec-speed');
   const pd = periodDays();
-  const H = [...holidaySet()].join(', ');
   let html = `<h2>缺口速度</h2>
-    <div class="sub">達標所需的每日業績＝缺口 ÷ 剩餘工作天；目前每日平均＝本季累計 ÷ 已工作天。假日不算工作天。</div>
-    <div class="sub">休假日（逗號分隔，格式 yyyy-mm-dd，只存在這台瀏覽器）：<br>
-      <input type="text" id="holidayInput" value="${H}"> <button id="holidaySave">套用</button></div>`;
-  if (!pd) { el.innerHTML = html + '<div class="err">請先上傳報表，才能計算日期。</div>'; bindHoliday(); return; }
+    <div class="sub">達標所需的每日業績＝缺口 ÷ 剩餘工作天。工作天以週一至週五計算，不扣除國定假日。</div>`;
+  if (!pd) { el.innerHTML = html + '<div class="err">請先上傳報表，才能計算日期。</div>'; return; }
   html += `<div class="sub">已工作 ${pd.elapsed} 天（${DATA.quarter_start} 至 ${DATA.report_date}），剩餘 ${pd.remaining} 天（${ymdStr(ymd(DATA.report_date) + DAY)} 至 ${DATA.quarter_end}）。</div>`;
   const rows = adv.map(a => {
     const gap = a.quarter_quota - a.quarter_total;
     const need = gap > 0 ? gap / pd.remaining : 0;
-    const cur = pd.elapsed ? a.quarter_total / pd.elapsed : null;
-    const ratio = (gap > 0 && cur > 0) ? need / cur : null;
     const hv = honorOf(CURRENT, a.name);
     const hNeed = hv === null ? '—' : ((hv - a.quarter_total) > 0 ? fmt2((hv - a.quarter_total) / pd.remaining) : '已達成');
     return `<tr class="${gap <= 0 ? 'ko' : ''}">
       <td class="l" style="font-weight:700">${a.name}</td><td class="c">${a.grade}</td>
-      <td>${gap <= 0 ? 'KO ✓' : wan(gap)}</td><td>${pd.remaining}</td>
-      <td>${gap <= 0 ? '—' : fmt2(need)}</td><td>${cur === null ? '—' : fmt2(cur)}</td>
-      <td>${ratio === null ? '—' : ratio.toFixed(2) + ' 倍'}</td><td>${hNeed}</td></tr>`;
+      <td>${gap <= 0 ? 'KO ✓' : wan(gap)}</td><td>${gap <= 0 ? '—' : fmt2(need)}</td><td>${hNeed}</td></tr>`;
   }).join('');
   const totalCum = adv.reduce((s, a) => s + a.quarter_total, 0);
   const totalQuota = adv.reduce((s, a) => s + a.quarter_quota, 0);
   const bGap = totalQuota - totalCum;
   const bNeed = bGap > 0 ? bGap / pd.remaining : 0;
-  const bCur = pd.elapsed ? totalCum / pd.elapsed : null;
   html += `<table><thead><tr>
-      <th class="l">理專</th><th class="c">職級</th><th>缺口（萬）</th><th>剩餘工作天</th>
-      <th>每日需達（萬）</th><th>目前每日平均（萬）</th><th>需要÷目前</th><th>榮譽目標每日需達（萬）</th>
+      <th class="l">理專</th><th class="c">職級</th><th>缺口（萬）</th><th>每日需達（萬）</th><th>榮譽目標每日需達（萬）</th>
     </tr></thead><tbody>${rows}</tbody>
-    <tfoot><tr><td class="l">分行合計</td><td></td><td>${bGap > 0 ? wan(bGap) : 'KO ✓'}</td><td>${pd.remaining}</td>
-      <td>${bGap > 0 ? fmt2(bNeed) : '—'}</td><td>${bCur === null ? '—' : fmt2(bCur)}</td>
-      <td>${(bGap > 0 && bCur > 0) ? (bNeed / bCur).toFixed(2) + ' 倍' : '—'}</td><td></td></tr></tfoot></table>
+    <tfoot><tr><td class="l">分行合計</td><td></td><td>${bGap > 0 ? wan(bGap) : 'KO ✓'}</td>
+      <td>${bGap > 0 ? fmt2(bNeed) : '—'}</td><td></td></tr></tfoot></table>
     <div class="notes">分行合計的缺口是各理專缺口加總後再算，已超標的人會抵銷部分缺口。</div>`;
   el.innerHTML = html;
-  bindHoliday();
-}
-function bindHoliday() {
-  const btn = $('holidaySave'); if (!btn) return;
-  btn.onclick = () => {
-    const v = $('holidayInput').value.trim();
-    try { localStorage.setItem(HOLIDAY_KEY, v); } catch (e) {}
-    render();
-  };
 }
 
 function renderMix(adv) {
