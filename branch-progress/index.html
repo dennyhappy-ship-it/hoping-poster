@@ -608,17 +608,21 @@ function brRender() {
   const note = (b.class !== cls) ? `<div class="sub">本分行類別為 ${b.class || '—'} 類，目前以 ${cls} 類比較（僅供參考）。</div>` : '';
   const explain = `<div class="notice">百分比＝達成率＝年度累計 ÷ 原年度目標。「核實」只計已核實的金額；「含保險未核實」再加上壽險未核實。指標若選「絕對金額」，則直接比較萬元數字。</div>`;
 
-  const mix = (() => {
+  const mixRows = (withUnv) => {
     const pool = BR.branches.filter(x => x.class === cls);
-    const classCore = pool.reduce((s, x) => s + x.core, 0);
-    return BR_PRODUCTS.map(([k]) => {
-      const mine = b.core ? b.products[k] / b.core : null;
-      const cl = classCore ? pool.reduce((s, x) => s + x.products[k], 0) / classCore : null;
-      return `<div class="row"><span>${k}</span>
-        <div class="track"><div class="fill" style="width:${Math.max(0, (mine || 0) * 100).toFixed(1)}%"></div></div>
+    const tot = (x) => x.core + (withUnv ? x.unv : 0);
+    const mineTot = tot(b);
+    const classTot = pool.reduce((s, x) => s + tot(x), 0);
+    const cats = [...BR_PRODUCTS.map(([label]) => [label, label]), ...(withUnv ? [['壽險未核實', '__unv']] : [])];
+    const val = (x, k) => (k === '__unv' ? x.unv : x.products[k]);
+    return cats.map(([label, k]) => {
+      const mine = mineTot ? val(b, k) / mineTot : null;
+      const cl = classTot ? pool.reduce((s, x) => s + val(x, k), 0) / classTot : null;
+      return `<div class="row"><span>${label}</span>
+        <div class="track"><div class="fill ${label === '壽險未核實' ? 'gold' : ''}" style="width:${Math.max(0, (mine || 0) * 100).toFixed(1)}%"></div></div>
         <span>本分行 ${mine === null ? '—' : (mine * 100).toFixed(1) + '%'}｜${cls}類 ${cl === null ? '—' : (cl * 100).toFixed(1) + '%'}</span></div>`;
     }).join('');
-  })();
+  };
 
   $('bcontent').innerHTML = `
     <div class="head"><h2>${b.name}｜${b.class || '—'} 類｜${b.area}</h2>
@@ -630,7 +634,11 @@ function brRender() {
     ${brBlock(b, cls, metric, 'unv', `含保險未核實比較（${cls} 類，指標：${metric === 'abs' ? '絕對金額' : '達成率'}）`, '年度累計加上壽險未核實的加總。')}
     <div class="panel section"><h2>產品組合（核實）</h2>
       <div class="sub">深綠為本分行占比，右側為 ${cls} 類合計占比。不含壽險未核實。</div>
-      <div class="bars">${mix}</div>
+      <div class="bars">${mixRows(false)}</div>
+    </div>
+    <div class="panel section"><h2>產品組合（含保險未核實）</h2>
+      <div class="sub">占比分母為「核實＋壽險未核實」加總；金色為壽險未核實。右側為 ${cls} 類合計占比。</div>
+      <div class="bars">${mixRows(true)}</div>
     </div>`;
 }
 
