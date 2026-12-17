@@ -80,13 +80,32 @@
   .panel .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:8px 16px; }
   .panel label { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:14px; }
   .panel input { width:110px; font:inherit; padding:6px 8px; border:1px solid var(--gold); border-radius:6px; text-align:right; }
+  #viewSynth .bar { position:static; }
+  .finding { display:flex; gap:14px; align-items:flex-start; background:#fff; border:1px solid #DDD6C8; border-left:6px solid var(--gold); border-radius:10px; padding:12px 16px; margin:10px 0; }
+  .finding.high { border-left-color:var(--red); }
+  .finding.mid { border-left-color:var(--gold); }
+  .finding.low { border-left-color:#8A8F7A; }
+  .finding.good { border-left-color:var(--koFg); }
+  .finding .ftag { flex:0 0 78px; font-size:13px; font-weight:700; text-align:center; padding:4px 0; border-radius:999px; background:#EFEBE2; color:var(--ink); }
+  .finding.high .ftag { background:var(--redbg); color:var(--red); }
+  .finding.mid .ftag { background:#F6EBC4; color:#7A5C00; }
+  .finding.good .ftag { background:var(--kobg); color:var(--koFg); }
+  .finding .ftitle { font-size:16px; font-weight:700; }
+  .finding .fev, .finding .fact, .finding .fask { font-size:14px; margin-top:4px; line-height:1.6; }
+  .finding .fev { color:var(--muted); }
+  .finding .fact { color:var(--green); }
+  .finding .fask { color:#7A5C00; }
+  .dtrack { position:relative; background:#EFEBE2; border-radius:6px; height:16px; overflow:hidden; }
+  .dmid { position:absolute; left:50%; top:0; bottom:0; width:2px; background:var(--ink); }
+  .dbar { position:absolute; top:0; bottom:0; }
+  .bars.dif .row { grid-template-columns:110px 1fr 340px; }
   @media (max-width:800px){ .cards{grid-template-columns:repeat(2,1fr);} .card .val{font-size:30px;} }
 </style>
 </head>
 <body>
 <div class="bar">
   <h1 id="pageTitle">分行季業績責任額進度</h1>
-  <div class="tabs"><button class="tab on" data-tab="advisor">理專</button><button class="tab" data-tab="branch">分行</button></div>
+  <div class="tabs"><button class="tab on" data-tab="advisor">理專</button><button class="tab" data-tab="branch">分行</button><button class="tab" data-tab="synth">綜合分析</button></div>
   <span id="advCtl" class="ctlwrap">
     <label>分行 <input id="branchSearch" placeholder="輸入分行名稱或區域…" style="width:150px;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--gold)"> <select id="branch"></select></label>
     <label class="up">匯入報表名稱：理專業績統計表日報<input id="file" type="file" accept=".xlsx"></label>
@@ -97,10 +116,11 @@
 </div>
 <div id="viewAdvisor">
 <div class="notice">僅供數據研究參考，適用內部使用。本頁為即時追蹤，計算與考核定義若有差異，以正式考核為準。</div>
-<nav class="jump"><a href="#report">業績責任進度</a><a href="#sec-speed">缺口速度</a><a href="#sec-mix">產品組合</a><a href="#sec-conc">集中度</a></nav>
+<nav class="jump"><a href="#report">業績責任進度</a><a href="#sec-speed">缺口速度</a><a href="#sec-gap">缺口來源</a><a href="#sec-mix">產品組合</a><a href="#sec-conc">集中度</a></nav>
 <div id="honorPanel" class="panel"></div>
 <div id="report"><div id="content" class="err">載入中…</div></div>
 <div id="sec-speed" class="panel section"></div>
+<div id="sec-gap" class="panel section"></div>
 <div id="sec-mix" class="panel section"></div>
 <div id="sec-conc" class="panel section"></div>
 </div>
@@ -112,6 +132,14 @@
   <div class="notice">僅供數據研究參考，適用內部使用。本頁為即時追蹤，計算與考核定義若有差異，以正式考核為準。考核期間：12 月至隔年 11 月。</div>
   <div id="bcontrols" class="panel"></div>
   <div id="bcontent"><div class="err">請點上方「匯入報表名稱：分行 財管業績統計表日報」選擇檔案。檔案只在你的瀏覽器內處理，不會上傳到任何伺服器。</div></div>
+</div>
+<div id="viewSynth" style="display:none">
+  <div class="bar">
+    <label>分行 <select id="sSelect" style="min-width:300px"></select></label>
+    <div class="meta" id="smeta"></div>
+  </div>
+  <div class="notice">綜合分析會依兩份報表的數字自動判讀，列出需要留意的地方與建議，僅供內部參考，不是正式考核結論。需要的報表：理專分頁匯入「理專業績統計表日報」，分行分頁匯入「分行 財管業績統計表日報」。</div>
+  <div id="scontent"><div class="err">載入中…</div></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -127,9 +155,15 @@ function setTab(t) {
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $('viewAdvisor').style.display = t === 'advisor' ? '' : 'none';
   $('viewBranch').style.display = t === 'branch' ? '' : 'none';
+  $('viewSynth').style.display = t === 'synth' ? '' : 'none';
   $('advCtl').style.display = t === 'advisor' ? 'contents' : 'none';
   $('meta').style.display = t === 'advisor' ? '' : 'none';
-  $('pageTitle').textContent = t === 'advisor' ? '分行季業績責任額進度' : '分行業績比較';
+  $('pageTitle').textContent = { advisor: '分行季業績責任額進度', branch: '分行業績比較', synth: '綜合分析' }[t];
+  if (t === 'synth') {
+    const bs = $('bSelect');
+    if (bs && bs.value && BR.branches.some(x => x.code === bs.value)) $('sSelect').value = bs.value;
+    synthRender();
+  }
 }
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 let CURRENT = '和平分行';
@@ -139,7 +173,12 @@ const pct = (x) => (x === null || x === undefined) ? '—' : (x * 100).toFixed(1
 
 // column letter -> 0-based index (A=0 ... AO=40 ... BH=59 ...)
 function ci(letters) { let n = 0; for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; }
-const maskName = (n) => (n.length === 3 ? n[0] + '○' + n.slice(2) : n); // 理專姓名遮罩：中間一字以「○」顯示
+const maskName = (n) => {   // 理專姓名遮罩：保留首字與末字，中間以「○」遮住（2 字名只遮末字）
+  const c = [...String(n).trim()];
+  if (c.length <= 1) return c.join('');
+  if (c.length === 2) return c[0] + '○';
+  return c[0] + '○'.repeat(c.length - 2) + c[c.length - 1];
+};
 const num = (v) => { const n = Number(v); return (v === null || v === '' || isNaN(n)) ? 0 : n; };
 
 // build the same records as extract.py from a raw sheet (array of arrays)
@@ -296,10 +335,12 @@ function render() {
   const notes = `<div class="notes">說明：本季累計 ＝ 壽險（未核實）＋ 季總生產力；缺口 ＝ 季責任額 − 本季累計，已達成者標 KO。<br>
     排名為全行同職級排名（依報表原始欄位）；季排名以季總生產力計，未含未核實壽險。金額以萬元顯示，四捨五入至小數第一位。</div>`;
 
+  const pdT = periodDays();
+  const timeTxt = pdT ? `　｜　季時間進度 ${(pdT.elapsed / (pdT.elapsed + pdT.remaining) * 100).toFixed(0)}%（已過 ${pdT.elapsed} / ${pdT.elapsed + pdT.remaining} 工作天）` : '';
   renderExtras();
   $('content').className = '';
   $('content').innerHTML = `<div class="head"><h2>${CURRENT}｜季業績責任額進度</h2>
-    <div class="sub">本季累計 ${DATA.quarter_period}　｜　資料日 ${DATA.report_date}　｜　單位：萬元</div></div>${cards}${table}${notes}`;
+    <div class="sub">本季累計 ${DATA.quarter_period}　｜　資料日 ${DATA.report_date}　｜　單位：萬元${timeTxt}</div></div>${cards}${table}${notes}`;
 }
 
 const DAY = 86400000;
@@ -332,8 +373,9 @@ const CATS = [
 
 function renderExtras() {
   const b = DATA && DATA.branches[CURRENT];
-  if (!b) { ['sec-speed', 'sec-mix', 'sec-conc'].forEach(id => $(id).innerHTML = ''); return; }
+  if (!b) { ['sec-speed', 'sec-gap', 'sec-mix', 'sec-conc'].forEach(id => $(id).innerHTML = ''); return; }
   renderSpeed(b.advisors);
+  renderGap(b.advisors);
   renderMix(b.advisors);
   renderConc(b.advisors);
 }
@@ -377,21 +419,36 @@ function renderMix(adv) {
     for (const [, k] of CATS) g[k] = (g[k] || 0) + a[k];
   }
   const share = (v, bh) => (bh ? (v / bh * 100).toFixed(1) + '%' : '—');
-  const head = `<tr><th class="l">理專</th><th class="c">職級</th>${CATS.map(c => `<th>${c[0]}</th>`).join('')}<th>季總生產力（萬）</th><th>壽險未核實（萬）</th><th>未核實占本季累計</th></tr>`;
+  const head = `<tr><th class="l">理專</th><th class="c">職級</th>${CATS.map(c => `<th>${c[0]}</th>`).join('')}<th>季總生產力（萬）</th><th>壽險未核實（萬）</th><th>未核實占本季累計</th><th>商品類數（9 類中有業績）</th></tr>`;
   const rows = adv.map(a => `<tr>
       <td class="l" style="font-weight:700">${a.name}</td><td class="c">${a.grade}</td>
       ${CATS.map(([, k]) => `<td>${share(a[k], a.quarter_prod)}</td>`).join('')}
       <td>${wan(a.quarter_prod)}</td><td>${wan(a.ins_unverified)}</td>
-      <td>${share(a.ins_unverified, a.quarter_total)}</td></tr>`).join('');
+      <td>${share(a.ins_unverified, a.quarter_total)}</td><td>${CATS.filter(([, k]) => a[k] > 0).length}</td></tr>`).join('');
   const grades = [...new Set(adv.map(a => a.grade))];
   const gRows = grades.map(gr => { const g = grade[gr] || { bh: 0, n: 0 };
     const avg = g.n ? g.bh / g.n : 0;
     return `<tr style="background:#E8E0C8"><td class="l" style="font-weight:700">全行 ${gr} 平均（${g.n} 人）</td><td class="c">${gr}</td>
       ${CATS.map(([, k]) => `<td>${share(g[k] || 0, g.bh)}</td>`).join('')}
-      <td>${wan(avg)}（每人）</td><td colspan="2"></td></tr>`; }).join('');
+      <td>${wan(avg)}（每人）</td><td colspan="3"></td></tr>`; }).join('');
   el.innerHTML = `<h2>產品組合（季總生產力，不含壽險未核實）</h2>
     <div class="sub">各商品占季總生產力的比例。壽險未核實獨立列在最右邊，不計入這些比例。下方是全行同職級列：金額為每人平均，占比為全行金額加總後計算。注意：轉介金額可能為負數（退件或沖銷）。</div>
     <div style="overflow-x:auto"><table><thead>${head}</thead><tbody>${rows}${gRows}</tbody></table></div>`;
+}
+
+function renderGap(adv) {
+  const el = $('sec-gap');
+  const gaps = adv.filter(a => a.gap > 0).sort((x, y) => y.gap - x.gap);
+  const total = gaps.reduce((s, a) => s + a.gap, 0);
+  const kos = adv.filter(a => a.gap <= 0);
+  const over = kos.reduce((s, a) => s - a.gap, 0);
+  let html = '<h2>缺口來源與超標貢獻</h2><div class="sub">每位尚未達成的理專，其缺口占全行缺口的比例。超標的人會抵銷全行缺口，所以另外列出超標金額。</div>';
+  if (!gaps.length) html += '<div class="sub">全行已達成，沒有缺口。</div>';
+  else html += `<div class="bars">${gaps.map(a => `<div class="row"><span>${a.name}</span>
+      <div class="track"><div class="fill neg" style="width:${(a.gap / total * 100).toFixed(1)}%"></div></div>
+      <span>${pct(a.gap / total)}　${wan(a.gap)} 萬</span></div>`).join('')}</div>`;
+  html += `<div class="notes">超標 ${kos.length} 人，合計超出 ${wan(over)} 萬；缺口合計 ${wan(total)} 萬（只計有缺口的人）。</div>`;
+  el.innerHTML = html;
 }
 
 function renderConc(adv) {
@@ -463,7 +520,7 @@ $('file').addEventListener('change', async (e) => {
   if (!Object.keys(branches).length) { alert('找不到理專資料，請確認是每日業績統計表'); return; }
   DATA.branches = branches;
   DATA.report_date = f.name.match(/(\d{3})\.(\d{1,2})\.(\d{1,2})/) ? (() => { const m = f.name.match(/(\d{3})\.(\d{1,2})\.(\d{1,2})/); return `${Number(m[1]) + 1911}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`; })() : DATA.report_date;
-  fillSelect(); render();
+  fillSelect(); render(); synthSetup();
 });
 
 $('branch').addEventListener('change', render);
@@ -474,7 +531,7 @@ $('btnPdf').addEventListener('click', () => download('pdf'));
 
 DATA = { report_date: '', quarter_start: '2026-12-01', quarter_end: '2027-02-28', quarter_period: '2026-12-01 ~ 2027-02-28', branches: {} };
 $('content').className = 'err';
-$('content').textContent = '請點上方「更新報表（.xlsx）」選擇每日理專業績統計表。檔案只在你的瀏覽器內處理，不會上傳到任何伺服器。';
+$('content').textContent = '請點上方「匯入報表名稱：理專業績統計表日報」選擇檔案。檔案只在你的瀏覽器內處理，不會上傳到任何伺服器。';
 fillSelect(); render();
 // ================= 分行分頁 =================
 const BR = { report_date: '', branches: [] };
@@ -495,16 +552,19 @@ function brRecords(rows) {
     for (const [k, c] of BR_PRODUCTS) products[k] = num(row[ci(c)]);
     out.push({
       code: String(code).trim(), name: String(name).trim(),
-      area: String(row[ci('B')] || '').trim(), leader: String(row[ci('A')] || '').trim(),
+      area: String(row[ci('B')] || '').trim(),
       class: String(row[ci('E')] || '').trim() || null,
       advisors: num(row[ci('F')]), aum: num(row[ci('K')]), roa: num(row[ci('M')]),
       core: num(row[ci('AL')]),        // 考核年累計（核實）
       unv: num(row[ci('AJ')]),         // 本月壽險未核實（考核年目前僅含 12 月，等同考核年未核實）
       target: num(row[ci('AM')]),      // 原年度目標
-      insTarget: num(row[ci('BL')]),
       products,
     });
   }
+  // 報表中少數分行代號重複（例如松江分行的理專與行顧列）：重複者改用「代號|名稱」當作唯一鍵，其餘維持原代號
+  const cnt = {};
+  out.forEach(r => { cnt[r.code] = (cnt[r.code] || 0) + 1; });
+  out.forEach(r => { if (cnt[r.code] > 1) r.code = r.code + '|' + r.name; });
   return out;
 }
 function brHonorAll() { try { return JSON.parse(localStorage.getItem(BR_HONOR_KEY) || '{}'); } catch (e) { return {}; } }
@@ -665,12 +725,14 @@ function brRender() {
 
   $('bcontent').innerHTML = `
     <div class="head"><h2>${b.name}｜${b.class || '—'} 類｜${b.area}</h2>
-      <div class="sub">負責人 ${b.leader}　理專 ${b.advisors} 人　AUM ${b.aum.toFixed(1)} 億　ROA ${b.roa ? b.roa.toFixed(2) + '%' : '—'}　資料日 ${BR.report_date}</div></div>
+      <div class="sub">理專 ${b.advisors} 人　AUM ${b.aum.toFixed(1)} 億　ROA ${b.roa ? b.roa.toFixed(2) + '%' : '—'}　資料日 ${BR.report_date}</div></div>
     ${cards}
     ${explain}
     ${note}
     ${brBlock(b, cls, metric, 'core', `核實比較（${cls} 類，指標：${metric === 'abs' ? '絕對金額' : '達成率'}）`, '只看已核實的年度累計。')}
     ${brBlock(b, cls, metric, 'unv', `含保險未核實比較（${cls} 類，指標：${metric === 'abs' ? '絕對金額' : '達成率'}）`, '年度累計加上壽險未核實的加總。')}
+    ${brRankPanel(b, cls)}
+    ${brScatterPanel(b, cls)}
     <div class="panel section"><h2>產品組合（核實）</h2>
       <div class="sub">深綠為本分行占比，右側為 ${cls} 類合計占比。不含壽險未核實。</div>
       <div class="bars">${mixRows(false)}</div>
@@ -678,7 +740,8 @@ function brRender() {
     <div class="panel section"><h2>產品組合（含保險未核實）</h2>
       <div class="sub">分母為「核實＋壽險未核實」加總；「壽險」為核實壽險加上未核實壽險的通算。右側為 ${cls} 類合計占比。</div>
       <div class="bars">${mixRows(true)}</div>
-    </div>`;
+    </div>
+    ${brDiffPanel(b, cls)}`;
 }
 
 $('bfile').addEventListener('change', async (e) => {
@@ -692,8 +755,377 @@ $('bfile').addEventListener('change', async (e) => {
   $('bmeta').textContent = `資料日 ${BR.report_date}　共 ${branches.length} 家分行`;
   if (!$('bcontrols').innerHTML.trim()) brBuildControls();
   $('bcontent').className = '';
-  brSetup(); brRender();
+  brSetup(); brRender(); synthSetup();
 });
+
+// ================= 分行分頁：多面向排名、同類定位圖、產品組合差異 =================
+const med = (arr) => {
+  const s = arr.filter(v => v !== null && isFinite(v)).sort((p, q) => p - q);
+  const n = s.length;
+  return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null;
+};
+const avgOf = (arr) => (arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : null);
+const fmtKind = (kind, v) => {
+  if (v === null || v === undefined) return '—';
+  if (kind === 'pct') return pct(v);
+  if (kind === 'wan') return wan(v) + ' 萬';
+  if (kind === 'roa') return v.toFixed(2) + '%';
+  return v.toFixed(1) + ' 億';
+};
+const gapKind = (kind, d) => {
+  if (kind === 'pct') return (d * 100).toFixed(1) + ' 個百分點';
+  if (kind === 'wan') return wan(d) + ' 萬';
+  if (kind === 'roa') return d.toFixed(2) + ' 個百分點';
+  return d.toFixed(1) + ' 億';
+};
+const BR_METRICS = [
+  ['核實達成率', x => (x.target > 0 ? x.core / x.target : null), 'pct'],
+  ['含未核實達成率', x => (x.target > 0 ? (x.core + x.unv) / x.target : null), 'pct'],
+  ['核實累計', x => x.core, 'wan'],
+  ['含未核實累計', x => x.core + x.unv, 'wan'],
+  ['人均核實（每位理專）', x => (x.advisors > 0 ? x.core / x.advisors : null), 'wan'],
+  ['ROA', x => (x.roa > 0 ? x.roa : null), 'roa'],
+  ['AUM', x => (x.aum > 0 ? x.aum : null), 'aum'],
+];
+
+function brRankPanel(b, cls) {
+  const head = `<h2>多面向排名${cls ? `（${cls} 類）` : ''}</h2>`;
+  if (!cls) return `<div class="panel section">${head}<div class="sub">此分行沒有類別，無法做同類比較。</div></div>`;
+  const pool = BR.branches.filter(x => x.class === cls);
+  const rows = BR_METRICS.map(([label, get, kind]) => {
+    const vals = pool.map(get).filter(v => v !== null);
+    const mine = get(b);
+    const up = mine === null ? [] : vals.filter(v => v > mine);
+    const near = up.length ? Math.min(...up) - mine : null;
+    const rank = mine === null ? '—' : `${1 + up.length} / ${vals.length}`;
+    const diff = mine === null ? '—' : (near === null ? '已是第一' : '差 ' + gapKind(kind, near));
+    return `<tr><td class="l" style="font-weight:700">${label}</td><td>${fmtKind(kind, mine)}</td><td>${fmtKind(kind, avgOf(vals))}</td><td>${rank}</td><td>${diff}</td></tr>`;
+  }).join('');
+  return `<div class="panel section">${head}
+    <div class="sub">各項指標在同類分行中的名次。「距上一名」是要追上比本分行高一名的分行，還需要多出的差額。</div>
+    <table><thead><tr><th class="l">指標</th><th>本分行</th><th>類平均</th><th>名次</th><th>距上一名</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function brScatterPanel(b, cls) {
+  if (!cls) return '';
+  const pool = BR.branches.filter(x => x.class === cls && x.target > 0 && x.advisors > 0);
+  if (!pool.length) return '';
+  const pts = pool.map(x => ({ b: x, px: (x.core + x.unv) / x.advisors, py: (x.core + x.unv) / x.target }));
+  const me = pts.find(p => p.b.code === b.code);
+  const W = 760, H = 440, L = 70, R = 24, T = 24, B = 56;
+  const xMax = Math.max(...pts.map(p => p.px)) * 1.08 || 1;
+  const yMax = Math.max(...pts.map(p => p.py)) * 1.08 || 1;
+  const sx = (v) => L + (v / xMax) * (W - L - R);
+  const sy = (v) => H - B - (v / yMax) * (H - T - B);
+  const mx = med(pts.map(p => p.px)), my = med(pts.map(p => p.py));
+  const dots = pts.filter(p => p.b.code !== b.code).map(p =>
+    `<circle cx="${sx(p.px).toFixed(1)}" cy="${sy(p.py).toFixed(1)}" r="5" fill="#9AA58F" fill-opacity="0.75"><title>${p.b.name}：人均 ${wan(p.px)} 萬，含未核實達成 ${pct(p.py)}</title></circle>`).join('');
+  const ticksX = [0, 0.25, 0.5, 0.75, 1].map(f => `<text x="${sx(xMax * f).toFixed(1)}" y="${H - B + 20}" text-anchor="middle" font-size="12" fill="#5a5a5a">${wan(xMax * f)}</text>`).join('');
+  const ticksY = [0, 0.25, 0.5, 0.75, 1].map(f => `<text x="${L - 8}" y="${(sy(yMax * f) + 4).toFixed(1)}" text-anchor="end" font-size="12" fill="#5a5a5a">${(yMax * f * 100).toFixed(0)}%</text>`).join('');
+  const meDot = me ? `<circle cx="${sx(me.px).toFixed(1)}" cy="${sy(me.py).toFixed(1)}" r="9" fill="#B0281E"/>
+      <text x="${(sx(me.px) + 12).toFixed(1)}" y="${(sy(me.py) - 10).toFixed(1)}" font-size="14" font-weight="700" fill="#B0281E" stroke="#FBF8F1" stroke-width="3" paint-order="stroke">${b.name}</text>` : '';
+  const midY = (T + H - B) / 2;
+  return `<div class="panel section"><h2>同類分行定位圖（${cls} 類）</h2>
+    <div class="sub">橫軸：人均含未核實（萬元／每位理專）；縱軸：含未核實達成率。虛線為同類中位數，把分行分成四個象限；紅點為本分行。滑鼠移到灰點可看分行名稱。</div>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block;margin:0 auto">
+      <rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="#FFFDF7" stroke="#C9A227"/>
+      ${mx === null ? '' : `<line x1="${sx(mx).toFixed(1)}" x2="${sx(mx).toFixed(1)}" y1="${T}" y2="${H - B}" stroke="#C9A227" stroke-dasharray="6 5"/>`}
+      ${my === null ? '' : `<line x1="${L}" x2="${W - R}" y1="${sy(my).toFixed(1)}" y2="${sy(my).toFixed(1)}" stroke="#C9A227" stroke-dasharray="6 5"/>`}
+      ${ticksX}${ticksY}
+      <text x="${(L + W - R) / 2}" y="${H - 10}" text-anchor="middle" font-size="13" fill="#282828">人均含未核實（萬元／每位理專）</text>
+      <text x="18" y="${midY}" transform="rotate(-90 18 ${midY})" text-anchor="middle" font-size="13" fill="#282828">含未核實達成率</text>
+      ${dots}${meDot}
+    </svg></div>`;
+}
+
+function brDiffPanel(b, cls) {
+  if (!cls) return '';
+  const pool = BR.branches.filter(x => x.class === cls);
+  const classCore = pool.reduce((s, x) => s + x.core, 0);
+  const rows = BR_PRODUCTS.map(([k]) => {
+    const mine = b.core > 0 ? b.products[k] / b.core : null;
+    const cl = classCore > 0 ? pool.reduce((s, x) => s + x.products[k], 0) / classCore : null;
+    return { k, mine, cl, d: (mine === null || cl === null) ? null : mine - cl };
+  });
+  const maxAbs = Math.max(0.05, ...rows.filter(r => r.d !== null).map(r => Math.abs(r.d)));
+  const bars = rows.map(r => {
+    if (r.d === null) return `<div class="row"><span>${r.k}</span><div></div><span>—</span></div>`;
+    const w = Math.abs(r.d) / maxAbs * 50;
+    const left = r.d >= 0 ? 50 : 50 - w;
+    const col = r.d >= 0 ? 'var(--green)' : 'var(--red)';
+    const dTxt = Math.abs(r.d * 100) < 0.05 ? '0.0' : (r.d >= 0 ? '+' : '') + (r.d * 100).toFixed(1);
+    return `<div class="row"><span>${r.k}</span>
+      <div class="dtrack"><div class="dmid"></div><div class="dbar" style="left:${left.toFixed(1)}%;width:${w.toFixed(1)}%;background:${col}"></div></div>
+      <span>本分行 ${pct(r.mine)}｜${cls} 類 ${pct(r.cl)}｜${dTxt} 個百分點</span></div>`;
+  }).join('');
+  return `<div class="panel section"><h2>產品組合差異（核實，相對同類）</h2>
+    <div class="sub">本分行各商品占比減去同類平均占比。紅色向左表示低於同類，綠色向右表示高於同類。</div>
+    <div class="bars dif">${bars}</div></div>`;
+}
+
+// ================= 綜合分析分頁 =================
+const LVL = { high: 0, mid: 1, low: 2, good: 3 };
+const TAGTXT = { high: '優先處理', mid: '留意', low: '參考', good: '做得好' };
+
+// 兩份報表的分行名稱不完全一致（聯營、HUB、行顧、理專），這裡盡量配對
+function matchAdvisorBranch(name) {
+  if (!DATA || !DATA.branches) return null;
+  if (name.indexOf('行顧') >= 0) return null;                 // 行顧單位沒有理專明細
+  const base = name.split(/[(（+]/)[0].trim();
+  const cands = [name, base, base + '分行', base.replace(/聯營|HUB$/i, '') + '分行'];
+  const hit = cands.find(k => DATA.branches[k]);
+  return hit ? { branch: hit, adv: DATA.branches[hit].advisors, scope: /聯營|HUB|\+/.test(name) } : null;
+}
+
+function synthAdvisor(b) {
+  const m = matchAdvisorBranch(b.name);
+  if (!m) return null;
+  const adv = m.adv;
+  const sum = (f) => adv.reduce((s, a) => s + f(a), 0);
+  const breadthOf = (a) => CATS.filter(([, k]) => a[k] > 0).length;
+  const quota = sum(a => a.quarter_quota), cum = sum(a => a.quarter_total), ins = sum(a => a.ins_unverified);
+  const gapRank = adv.filter(a => a.gap > 0).sort((x, y) => y.gap - x.gap);
+  const totalGap = gapRank.reduce((s, a) => s + a.gap, 0);
+  const pos = adv.map(a => Math.max(0, a.quarter_total)).sort((x, y) => y - x);
+  const posSum = pos.reduce((s, v) => s + v, 0);
+  const flags = [];
+  adv.forEach(a => {
+    const why = [];
+    if (a.quarter_total <= 0) why.push('本季累計為零或負數');
+    else if (a.gap > 0 && (a.ach || 0) < 0.5) why.push('達成率低於 50%');
+    const br = breadthOf(a);
+    if (br <= 2) why.push(`只有 ${br} 類商品有業績`);
+    if (why.length) flags.push({ a, why });
+  });
+  return {
+    m, n: adv.length, quota, cum, ins, gap: quota - cum, ach: quota ? cum / quota : null,
+    insShare: cum > 0 ? ins / cum : null,
+    totalGap, gapTop: gapRank.slice(0, 3),
+    gapCount: gapRank.length,
+    gapTop3Share: totalGap ? gapRank.slice(0, 3).reduce((s, a) => s + a.gap, 0) / totalGap : 0,
+    top2Share: posSum ? (pos[0] + (pos[1] || 0)) / posSum : 0,
+    zeroOrNeg: adv.filter(a => a.quarter_total <= 0).length,
+    thin: adv.filter(a => breadthOf(a) <= 2).length,
+    time: periodDays(), flags,
+  };
+}
+
+function synthBranchCtx(b) {
+  const hasCls = !!b.class;
+  const pool = hasCls ? BR.branches.filter(x => x.class === b.class) : [];
+  const all = (x) => x.core + x.unv;
+  const achAll = (x) => (x.target > 0 ? all(x) / x.target : null);
+  const vals = pool.map(achAll).filter(v => v !== null);
+  const mine = achAll(b);
+  const up = mine === null ? [] : vals.filter(v => v > mine);
+  const classCore = pool.reduce((s, x) => s + x.core, 0);
+  return {
+    hasCls, all, mine, n: vals.length, avg: avgOf(vals),
+    rank: mine === null ? null : 1 + up.length,
+    nextUp: up.length ? Math.min(...up) : null,
+    achCore: b.target > 0 ? b.core / b.target : null,
+    unvShare: all(b) > 0 ? b.unv / all(b) : null,
+    perHead: b.advisors > 0 ? b.core / b.advisors : null,
+    phAvg: avgOf(pool.map(x => (x.advisors > 0 ? x.core / x.advisors : null)).filter(v => v !== null)),
+    roaAvg: avgOf(pool.map(x => (x.roa > 0 ? x.roa : null)).filter(v => v !== null)),
+    prodGap: BR_PRODUCTS.map(([k]) => ({
+      k, d: (b.core > 0 && classCore > 0) ? b.products[k] / b.core - pool.reduce((s, x) => s + x.products[k], 0) / classCore : null,
+    })),
+  };
+}
+
+function synthFindings(b, c, am, hasAdv) {
+  const F = [];
+  if (!b.advisors) return [{ lvl: 'low', title: '此單位沒有理專，綜合判讀不適用', ev: '分行檔的理專人數為 0，多為行顧或其他支援單位。', act: '請改看「分行」分頁的同類比較。' }];
+  if (!c.hasCls) F.push({ lvl: 'low', title: '此分行沒有類別，無法做同類比較', ev: '分行檔的類別欄為空。', act: '請先在分行檔確認類別，再看同類比較。' });
+  if (c.hasCls && c.mine !== null && c.avg !== null) {
+    const d = c.mine - c.avg;
+    F.push({
+      lvl: d < -0.05 ? 'high' : d < 0 ? 'mid' : d >= 0.05 ? 'good' : 'low',
+      title: d < 0 ? `含未核實年達成率低於同類平均 ${(-d * 100).toFixed(1)} 個百分點` : `含未核實年達成率高於同類平均 ${(d * 100).toFixed(1)} 個百分點`,
+      ev: `本分行 ${pct(c.mine)}，同類平均 ${pct(c.avg)}，名次 ${c.rank} / ${c.n}。`,
+      act: d < 0 ? '先看「產品組合差異」，找出落後最多的商品，再決定補強對象。' : '維持現有做法，並把這個優勢的做法整理給其他分行參考。',
+      ask: '年度目標還剩多少？哪幾位理專最有機會補上？',
+    });
+  }
+  if (c.nextUp !== null) F.push({
+    lvl: 'low',
+    title: `距離超越上一名還差 ${((c.nextUp - c.mine) * 100).toFixed(1)} 個百分點`,
+    ev: `約需再增加 ${wan(c.nextUp * b.target - c.all(b))} 萬（核實＋未核實）。`,
+    act: '把上一名的優勢商品與本分行比對，找出最容易補上的一兩項。',
+    ask: '最近兩個月的核實件，哪一類最多？',
+  });
+  if (c.unvShare !== null && c.unvShare > 0.3) F.push({
+    lvl: c.unvShare > 0.5 ? 'high' : 'mid',
+    title: `壽險未核實占含未核實累計 ${pct(c.unvShare)}`,
+    ev: `核實 ${wan(b.core)} 萬，未核實 ${wan(b.unv)} 萬。未核實部分還不在核實累計內。`,
+    act: '逐件列出停滯中的壽險未核實件，確認卡在哪個環節，並訂出核實日期。',
+    ask: '未核實件目前卡在體檢、承保，還是客戶補件？',
+  });
+  if (c.hasCls && c.perHead !== null && c.phAvg) {
+    const r = c.perHead / c.phAvg;
+    if (r < 0.8 || r > 1.2) F.push({
+      lvl: r < 0.8 ? 'mid' : 'good',
+      title: `人均核實產能為同類平均的 ${(r * 100).toFixed(0)}%`,
+      ev: `人均核實 ${wan(c.perHead)} 萬（${b.advisors} 位理專），同類平均 ${wan(c.phAvg)} 萬。`,
+      act: r < 0.8 ? '檢視理專人數與客戶分配，產能偏低的理專安排陪訪或商品培訓。' : '把人均產能高的做法整理成分享重點。',
+      ask: r < 0.8 ? '產能偏低的理專，客戶數與接觸頻率各是多少？' : '高產能理專的客戶分配有什麼特點？',
+    });
+  }
+  if (c.hasCls && b.roa > 0 && c.roaAvg) {
+    const r = b.roa / c.roaAvg;
+    if (r < 0.8) F.push({
+      lvl: 'mid',
+      title: `ROA 低於同類平均（約為 ${(r * 100).toFixed(0)}%）`,
+      ev: `本分行 ${b.roa.toFixed(2)}%，同類平均 ${c.roaAvg.toFixed(2)}%。`,
+      act: '檢視低收益商品的占比，調整產品組合或轉介策略。',
+      ask: '本分行收益較低的商品，主要是哪一類？',
+    });
+  }
+  if (c.hasCls) {
+    const pg = c.prodGap.filter(p => p.d !== null);
+    const low = pg.slice().sort((p, q) => p.d - q.d)[0];
+    const high = pg.slice().sort((p, q) => q.d - p.d)[0];
+    if (low && low.d <= -0.05) F.push({
+      lvl: 'mid',
+      title: `${low.k} 占比低於同類 ${(-low.d * 100).toFixed(1)} 個百分點`,
+      ev: '占比以核實累計為分母，與同類分行的平均占比相比。',
+      act: `檢視 ${low.k} 的理專覆蓋率與客戶名單，訂出補強目標。`,
+      ask: `目前有幾位理專在賣 ${low.k}？`,
+    });
+    if (high && high.d >= 0.08) F.push({
+      lvl: 'low',
+      title: `${high.k} 占比高於同類 ${(high.d * 100).toFixed(1)} 個百分點`,
+      ev: '單一商品占比過高，業績容易受該商品景氣影響。',
+      act: '留意該商品的集中風險，同時確認其他商品是否還有補強空間。',
+      ask: `若 ${high.k} 放緩，其他商品能否接上？`,
+    });
+  }
+  if (am) {
+    const t = am.time;
+    const tp = t ? t.elapsed / (t.elapsed + t.remaining) : null;
+    const timeTxt = tp !== null ? `；季時間已過 ${pct(tp)}` : '';
+    if (am.ach !== null && am.ach >= 1) F.push({
+      lvl: 'good',
+      title: `季責任額已達成 ${pct(am.ach)}`,
+      ev: `本季累計 ${wan(am.cum)} 萬，季責任額 ${wan(am.quota)} 萬${timeTxt}。`,
+      act: '把重點轉到超標分配與年度累計，並確認未核實件如期核實。',
+      ask: '下一季要怎麼維持 KO 名單的業績節奏？',
+    });
+    else if (am.ach !== null) F.push({
+      lvl: tp !== null && am.ach < tp - 0.1 ? 'high' : 'mid',
+      title: `季達成 ${pct(am.ach)}，尚差 ${wan(am.gap)} 萬`,
+      ev: `本季累計 ${wan(am.cum)} 萬，季責任額 ${wan(am.quota)} 萬${timeTxt}。`,
+      act: '到「理專」分頁看缺口速度，算出每日需達金額。',
+      ask: '缺口最大的前三位，接下來兩週的成交時程是什麼？',
+    });
+    if (am.totalGap > 0 && am.gapCount <= 3) F.push({
+      lvl: 'mid',
+      title: `仍有缺口的只剩 ${am.gapCount} 位理專，合計 ${wan(am.totalGap)} 萬`,
+      ev: am.gapTop.map(a => `${a.name} ${wan(a.gap)} 萬`).join('；'),
+      act: '優先確認這幾位的成交時程與核實件，列入每週追蹤。',
+      ask: '這幾位理專最快多久可以補上缺口？',
+    });
+    else if (am.totalGap > 0 && am.gapTop3Share >= 0.6) F.push({
+      lvl: 'mid',
+      title: `缺口集中在少數理專，前三位占 ${pct(am.gapTop3Share)}`,
+      ev: am.gapTop.map(a => `${a.name} ${wan(a.gap)} 萬`).join('；'),
+      act: '逐一約談前三位，確認他們的客戶名單與成交時程。',
+      ask: '前三位缺的主要是哪一類商品？',
+    });
+    if (am.zeroOrNeg > 0) F.push({
+      lvl: 'high',
+      title: `${am.zeroOrNeg} 位理專本季累計為零或負數`,
+      ev: '負數通常來自退件或沖銷，零則可能是尚未承接業績。',
+      act: '先核對退件、沖銷與承接狀況，再決定追蹤方式。',
+      ask: '這幾位理專本季主要在做什麼？',
+    });
+    if (am.top2Share >= 0.5) F.push({
+      lvl: 'mid',
+      title: `前兩位理專占全行累計 ${pct(am.top2Share)}`,
+      ev: '業績過度集中，人員異動的影響會很大。',
+      act: '培養次要理專，把大客戶經營分散到更多人身上。',
+      ask: '若前兩位理專請假或離職，本季會受到多大影響？',
+    });
+    if (am.n && am.thin / am.n >= 0.4) F.push({
+      lvl: 'mid',
+      title: `${am.thin} 位理專只有 1–2 類商品有業績`,
+      ev: `共 ${am.n} 位理專，商品類數以 9 類計算。`,
+      act: '從達成率高、商品類數多的理專複製做法，用 ETF、基金與理財轉介補強。',
+      ask: '哪些商品是理專不熟或不敢推的？',
+    });
+    if (am.insShare !== null && am.insShare > 0.5) F.push({
+      lvl: 'high',
+      title: `本季累計中壽險未核實占 ${pct(am.insShare)}`,
+      ev: `壽險未核實 ${wan(am.ins)} 萬，本季累計 ${wan(am.cum)} 萬。`,
+      act: '把未核實件列成優先追蹤清單，每週確認核實進度。',
+      ask: '本季未核實件中，有幾件已超過一個月還沒核實？',
+    });
+    if (am.n !== b.advisors) F.push({
+      lvl: 'low',
+      title: '兩份報表的理專人數不一致',
+      ev: `分行檔 ${b.advisors} 人，理專檔 ${am.n} 人。`,
+      act: '確認分行範圍是否一致（聯營或行顧單位常見）。',
+    });
+  } else if (!hasAdv) {
+    F.push({ lvl: 'low', title: '尚未匯入理專業績統計表，理專層級的觀察略過', ev: '匯入理專檔後，這裡會加入季進度、缺口與理專層級的觀察。', act: '到「理專」分頁匯入報表。' });
+  } else {
+    F.push({ lvl: 'low', title: '理專檔沒有這家分行，理專層級的觀察略過', ev: '分行名稱在兩份報表中對不上，常見於聯營、HUB 或行顧單位。', act: '確認這家分行在理專檔中的名稱，或只看分行層級的觀察。' });
+  }
+  F.sort((p, q) => LVL[p.lvl] - LVL[q.lvl]);
+  return F;
+}
+
+function synthRender() {
+  const box = $('scontent'), meta = $('smeta');
+  if (!BR.branches.length) {
+    meta.textContent = '';
+    box.innerHTML = '<div class="err">請先到「分行」分頁匯入「分行 財管業績統計表日報」。</div>';
+    return;
+  }
+  const b = BR.branches.find(x => x.code === $('sSelect').value) || BR.branches[0];
+  const hasAdv = !!(DATA && DATA.branches && Object.keys(DATA.branches).length);
+  const am = hasAdv ? synthAdvisor(b) : null;
+  const c = synthBranchCtx(b);
+  const F = synthFindings(b, c, am, hasAdv);
+  const pdT = periodDays();
+  const tp = pdT ? pdT.elapsed / (pdT.elapsed + pdT.remaining) : null;
+  meta.textContent = `分行檔資料日 ${BR.report_date}｜${hasAdv ? '理專檔資料日 ' + DATA.report_date : '尚未匯入理專檔'}`;
+  const cards = `<div class="bigcards">
+    <div class="card"><div class="lab">含未核實年達成率</div><div class="val">${pct(c.mine)}</div><div class="foot">同類名次 ${c.rank === null ? '—' : c.rank + ' / ' + c.n}｜同類平均 ${pct(c.avg)}</div></div>
+    <div class="card"><div class="lab">核實年達成率</div><div class="val">${pct(c.achCore)}</div><div class="foot">核實 ${wan(b.core)} 萬｜目標 ${wan(b.target)} 萬</div></div>
+    <div class="card"><div class="lab">季達成率（理專檔）</div><div class="val">${am ? pct(am.ach) : '—'}</div><div class="foot">${am && tp !== null ? `季時間已過 ${pct(tp)}` : '未配對到理專檔'}</div></div>
+    <div class="card"><div class="lab">壽險未核實占比</div><div class="val">${pct(c.unvShare)}</div><div class="foot">未核實 ${wan(b.unv)} 萬｜占含未核實累計</div></div>
+  </div>`;
+  const card = (f) => `<div class="finding ${f.lvl}"><div class="ftag">${TAGTXT[f.lvl]}</div><div>
+    <div class="ftitle">${f.title}</div><div class="fev">${f.ev}</div><div class="fact">建議：${f.act}</div>
+    ${f.ask ? `<div class="fask">可以問：${f.ask}</div>` : ''}</div></div>`;
+  const watch = am && am.flags.length ? `<div class="panel section"><h2>理專關注名單</h2>
+    <div class="sub">符合任一條件的理專：本季累計為零或負數；有缺口且達成率低於 50%；或只有 1–2 類商品有業績。</div>
+    <table><thead><tr><th class="l">理專</th><th class="c">職級</th><th>季達成率</th><th>缺口</th><th class="l">原因</th></tr></thead><tbody>
+    ${am.flags.map(o => `<tr><td class="l" style="font-weight:700">${o.a.name}</td><td class="c">${o.a.grade}</td><td>${pct(o.a.ach)}</td><td>${o.a.gap > 0 ? wan(o.a.gap) : 'KO ✓'}</td><td class="l">${o.why.join('；')}</td></tr>`).join('')}
+    </tbody></table></div>` : '';
+  const dataNote = am ? `理專檔 ${am.n} 人（配對「${am.m.branch}」）` : (hasAdv ? '理專檔沒有此分行' : '尚未匯入理專檔');
+  const scopeNote = am && am.m.scope ? `此分行在分行檔是多個單位合併計算，理專層級數字只包含「${am.m.branch}」。` : '';
+  const notes = `<div class="notes">資料對照：分行檔理專 ${b.advisors} 人；${dataNote}。${scopeNote}<br>
+    判讀門檻（例如 50%、30%、正負 5 個百分點）是預設值，用來排出優先順序，不是考核標準。</div>`;
+  box.innerHTML = `<div class="head"><h2>${b.name}｜${b.class || '—'} 類｜${b.area}</h2>
+    <div class="sub">理專 ${b.advisors} 人　AUM ${b.aum.toFixed(1)} 億　ROA ${b.roa ? b.roa.toFixed(2) + '%' : '—'}</div></div>
+    ${cards}
+    <div class="panel section"><h2>觀察點與建議</h2><div class="sub">依優先順序排列：優先處理 → 留意 → 參考 → 做得好。</div>${F.map(card).join('')}</div>
+    ${watch}${notes}`;
+}
+
+function synthSetup() {
+  const sel = $('sSelect'), prev = sel.value;
+  const bs = $('bSelect'), bsel = bs ? bs.value : '';
+  const list = BR.branches.slice().sort((p, q) => (p.class || 'Z').localeCompare(q.class || 'Z') || p.name.localeCompare(q.name, 'zh-Hant'));
+  sel.innerHTML = '';
+  for (const b of list) { const o = document.createElement('option'); o.value = b.code; o.textContent = `${b.class || '—'}｜${b.area}｜${b.name}`; sel.appendChild(o); }
+  if (list.length) sel.value = list.some(b => b.code === prev) ? prev : (list.some(b => b.code === bsel) ? bsel : list[0].code);
+  if (TAB === 'synth') synthRender();
+}
+$('sSelect').addEventListener('change', synthRender);
 
 </script>
 </body>
