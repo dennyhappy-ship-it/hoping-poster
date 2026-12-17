@@ -67,6 +67,13 @@
   .sumtab td, .sumtab th { padding:10px 8px; font-size:16px; }
   details.full summary { cursor:pointer; color:var(--green); font-weight:700; margin:12px 0; font-size:16px; }
   .bars .row { grid-template-columns:200px 1fr 170px; }
+  .hrow { display:grid; grid-template-columns:200px 1fr 1.4fr; gap:10px; align-items:center; padding:8px 0; border-bottom:1px dashed #DDD6C8; }
+  .hname b { font-size:15px; }
+  .hsub { color:var(--muted); font-size:12px; }
+  .hctl { display:flex; align-items:center; gap:6px; font-size:14px; }
+  .hctl input[type=number] { width:100px; font:inherit; padding:6px 8px; border:1px solid var(--gold); border-radius:6px; text-align:right; }
+  .hctl input[type=range] { width:180px; accent-color:var(--gold); }
+  .hval { font-size:13px; color:var(--green); min-width:170px; }
   .panel { max-width:1280px; margin:20px auto 0; background:#fff; border:1px solid var(--gold); border-radius:12px; padding:14px 20px; }
   .panel h3 { margin:0 0 4px; font-size:16px; color:var(--green); }
   .panel .hint { color:var(--muted); font-size:13px; margin-bottom:10px; }
@@ -170,25 +177,55 @@ function recordsFromRows(rows) {
 const HONOR_KEY = 'branchProgress.honor';
 function loadHonor() { try { return JSON.parse(localStorage.getItem(HONOR_KEY) || '{}'); } catch (e) { return {}; } }
 function saveHonor(all) { try { localStorage.setItem(HONOR_KEY, JSON.stringify(all)); } catch (e) {} }
-function honorOf(branch, name) { const v = (loadHonor()[branch] || {})[name]; return (v === undefined || v === null || v === '') ? null : Number(v); }
+const HONOR_MULT_KEY = 'branchProgress.honorMult';
+function loadMult() { try { return JSON.parse(localStorage.getItem(HONOR_MULT_KEY) || '{}'); } catch (e) { return {}; } }
+function saveMult(all) { try { localStorage.setItem(HONOR_MULT_KEY, JSON.stringify(all)); } catch (e) {} }
+function findAdv(branch, name) { const br = DATA && DATA.branches[branch]; return br ? br.advisors.find(a => a.name === name) : null; }
+function honorOf(branch, name) {
+  const m = (loadMult()[branch] || {})[name];
+  if (m) { const a = findAdv(branch, name); return a ? Math.round(a.quarter_quota * m) : null; }   // 倍數 × 季目標
+  const v = (loadHonor()[branch] || {})[name]; return (v === undefined || v === null || v === '') ? null : Number(v);
+}
 
 function renderHonorPanel(branch, adv) {
   const box = $('honorPanel');
-  box.innerHTML = '<h3>榮譽目標設定（當季，萬元）</h3><div class="hint">輸入後會自動重算榮譽缺口。數字只存在這台瀏覽器，不會同步到其他人或其他裝置。</div><div class="grid"></div>';
-  const grid = box.querySelector('.grid');
+  box.innerHTML = '<h3>榮譽目標設定（當季）</h3><div class="hint">兩種方式擇一：直接輸入金額（萬元），或用拉霸以「季目標 × 倍數」設定（1.0～2.0 倍，每次 0.1）。數字只存在這台瀏覽器。</div><div class="hgrid"></div>';
+  const grid = box.querySelector('.hgrid');
+  const mults = loadMult()[branch] || {};
   for (const a of adv) {
-    const v = honorOf(branch, a.name);
-    const lab = document.createElement('label');
-    lab.innerHTML = `<span></span><input type="number" step="0.1" min="0">`;
-    lab.querySelector('span').textContent = `${a.name}（${a.grade}）`;
-    const inp = lab.querySelector('input');
-    inp.value = v === null ? '' : (v / 1e4).toFixed(1);
-    inp.addEventListener('change', () => {
-      const all = loadHonor(); all[branch] = all[branch] || {};
-      if (inp.value === '') delete all[branch][a.name]; else all[branch][a.name] = Math.round(Number(inp.value) * 1e4);
-      saveHonor(all); render();
+    const hv = honorOf(branch, a.name);
+    const m = mults[a.name];
+    const row = document.createElement('div');
+    row.className = 'hrow';
+    row.innerHTML = `<div class="hname"><b></b><div class="hsub"></div></div>
+      <div class="hctl"><input type="number" step="0.1" min="0" class="hkey" title="直接輸入（萬元）"><span> 萬</span></div>
+      <div class="hctl"><input type="range" min="1" max="2" step="0.1" class="hmult"><span class="hval"></span></div>`;
+    row.querySelector('b').textContent = a.name;
+    row.querySelector('.hsub').textContent = `${a.grade}｜季目標 ${wan(a.quarter_quota)} 萬`;
+    const key = row.querySelector('.hkey'), rng = row.querySelector('.hmult'), val = row.querySelector('.hval');
+    key.value = (!m && hv !== null) ? (hv / 1e4).toFixed(1) : '';
+    rng.value = m || 1;
+    const showVal = () => {
+      const r = Number(rng.value).toFixed(1);
+      val.textContent = m ? `×${r} ＝ ${wan(Math.round(a.quarter_quota * Number(r)))} 萬` : `拖動選倍數（未使用）`;
+    };
+    showVal();
+    key.addEventListener('change', () => {
+      const all = loadHonor(), mm = loadMult();
+      all[branch] = all[branch] || {}; mm[branch] = mm[branch] || {};
+      if (key.value === '') delete all[branch][a.name]; else all[branch][a.name] = Math.round(Number(key.value) * 1e4);
+      delete mm[branch][a.name];
+      saveHonor(all); saveMult(mm); render();
     });
-    grid.appendChild(lab);
+    rng.addEventListener('input', showVal);
+    rng.addEventListener('change', () => {
+      const all = loadHonor(), mm = loadMult();
+      all[branch] = all[branch] || {}; mm[branch] = mm[branch] || {};
+      mm[branch][a.name] = Number(Number(rng.value).toFixed(1));
+      delete all[branch][a.name];
+      saveHonor(all); saveMult(mm); render();
+    });
+    grid.appendChild(row);
   }
 }
 
@@ -493,7 +530,14 @@ function brRecords(rows) {
   return out;
 }
 function brHonorAll() { try { return JSON.parse(localStorage.getItem(BR_HONOR_KEY) || '{}'); } catch (e) { return {}; } }
-function brHonor(code) { const v = brHonorAll()[code]; return (v === undefined || v === null || v === '') ? null : Number(v); }
+const BR_MULT_KEY = 'branchProgress.branchMult';
+function brMultAll() { try { return JSON.parse(localStorage.getItem(BR_MULT_KEY) || '{}'); } catch (e) { return {}; } }
+function brHonor(code) {
+  const b = BR.branches.find(x => x.code === code);
+  const mm = brMultAll()[code];
+  if (mm && b) return Math.round(b.target * mm);                 // 倍數 × 原年度目標
+  const v = brHonorAll()[code]; return (v === undefined || v === null || v === '') ? null : Number(v);
+}
 
 // 純計算：可獨立測試
 function brValue(b, metric, basis) {
@@ -539,6 +583,8 @@ function brSetup() {
   if (cur && cs.dataset.branch !== cur.code) { cs.value = cur.class || ''; cs.dataset.branch = cur.code; }
   const hv = cur ? brHonor(cur.code) : null;
   $('bHonor').value = hv === null ? '' : (hv / 1e4).toFixed(1);
+  const mmv = cur ? brMultAll()[cur] : undefined;
+  if ($('bMult')) { $('bMult').value = mmv || 1; $('bMultVal').textContent = mmv ? '×' + mmv.toFixed(1) : '未使用'; }
 }
 
 function brBuildControls() {
@@ -548,14 +594,29 @@ function brBuildControls() {
     <div class="ctl">分行 <select id="bSelect" style="min-width:300px"></select></div>
     <div class="ctl">比較類別 <select id="bClass">${classes.map(c => `<option value="${c}">${c} 類</option>`).join('')}</select></div>
     <div class="ctl">指標 <select id="bMetric"><option value="pct">達成率（%）</option><option value="abs">絕對金額（萬元）</option></select></div>
-    <div class="ctl">我的年度榮譽目標（萬元） <input id="bHonor" type="number" step="0.1" min="0" style="width:120px"> <button id="bHonorSave">儲存</button></div>`;
+    <div class="ctl">年度榮譽目標（萬元） <input id="bHonor" type="number" step="0.1" min="0" style="width:120px"> <button id="bHonorSave">儲存金額</button></div>
+    <div class="ctl">或用倍數（原年度目標 × 倍數） <input id="bMult" type="range" min="1" max="2" step="0.1" style="width:200px"> <span id="bMultVal"></span> <button id="bHonorClear">清除榮譽目標</button></div>`;
+  $('bMult').addEventListener('input', () => { $('bMultVal').textContent = '×' + Number($('bMult').value).toFixed(1); });
+  $('bMult').addEventListener('change', () => {
+    const cur = $('bSelect').value; const mm = brMultAll(); const all = brHonorAll();
+    mm[cur] = Number(Number($('bMult').value).toFixed(1)); delete all[cur];
+    try { localStorage.setItem(BR_MULT_KEY, JSON.stringify(mm)); localStorage.setItem(BR_HONOR_KEY, JSON.stringify(all)); } catch (e) {}
+    brSetup(); brRender();
+  });
+  $('bHonorClear').addEventListener('click', () => {
+    const cur = $('bSelect').value; const mm = brMultAll(); const all = brHonorAll();
+    delete mm[cur]; delete all[cur];
+    try { localStorage.setItem(BR_MULT_KEY, JSON.stringify(mm)); localStorage.setItem(BR_HONOR_KEY, JSON.stringify(all)); } catch (e) {}
+    brSetup(); brRender();
+  });
   $('bSearch').addEventListener('input', () => { brSetup(); brRender(); });
   $('bSelect').addEventListener('change', () => { brSetup(); brRender(); });
   for (const id of ['bClass', 'bMetric']) $(id).addEventListener('change', brRender);
   $('bHonorSave').addEventListener('click', () => {
-    const cur = $('bSelect').value; const all = brHonorAll(); const v = $('bHonor').value.trim();
+    const cur = $('bSelect').value; const all = brHonorAll(); const mm = brMultAll(); const v = $('bHonor').value.trim();
     if (v === '') delete all[cur]; else all[cur] = Math.round(Number(v) * 1e4);
-    try { localStorage.setItem(BR_HONOR_KEY, JSON.stringify(all)); } catch (e) {}
+    delete mm[cur];
+    try { localStorage.setItem(BR_HONOR_KEY, JSON.stringify(all)); localStorage.setItem(BR_MULT_KEY, JSON.stringify(mm)); } catch (e) {}
     brRender();
   });
 }
@@ -613,13 +674,13 @@ function brRender() {
     const tot = (x) => x.core + (withUnv ? x.unv : 0);
     const mineTot = tot(b);
     const classTot = pool.reduce((s, x) => s + tot(x), 0);
-    const cats = [...BR_PRODUCTS.map(([label]) => [label, label]), ...(withUnv ? [['壽險未核實', '__unv']] : [])];
-    const val = (x, k) => (k === '__unv' ? x.unv : x.products[k]);
+    const cats = BR_PRODUCTS.map(([label]) => [label, label]);
+    const val = (x, k) => (withUnv && k === '壽險' ? x.products[k] + x.unv : x.products[k]);
     return cats.map(([label, k]) => {
       const mine = mineTot ? val(b, k) / mineTot : null;
       const cl = classTot ? pool.reduce((s, x) => s + val(x, k), 0) / classTot : null;
       return `<div class="row"><span>${label}</span>
-        <div class="track"><div class="fill ${label === '壽險未核實' ? 'gold' : ''}" style="width:${Math.max(0, (mine || 0) * 100).toFixed(1)}%"></div></div>
+        <div class="track"><div class="fill" style="width:${Math.max(0, (mine || 0) * 100).toFixed(1)}%"></div></div>
         <span>本分行 ${mine === null ? '—' : (mine * 100).toFixed(1) + '%'}｜${cls}類 ${cl === null ? '—' : (cl * 100).toFixed(1) + '%'}</span></div>`;
     }).join('');
   };
@@ -637,7 +698,7 @@ function brRender() {
       <div class="bars">${mixRows(false)}</div>
     </div>
     <div class="panel section"><h2>產品組合（含保險未核實）</h2>
-      <div class="sub">占比分母為「核實＋壽險未核實」加總；金色為壽險未核實。右側為 ${cls} 類合計占比。</div>
+      <div class="sub">分母為「核實＋壽險未核實」加總；「壽險」為核實壽險加上未核實壽險的通算。右側為 ${cls} 類合計占比。</div>
       <div class="bars">${mixRows(true)}</div>
     </div>`;
 }
