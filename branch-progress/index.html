@@ -553,6 +553,18 @@ async function captureGroup(view, units, group) {
   }
 }
 
+// 把幾個區塊上下併在同一張畫布上（區塊之間留白）
+function stackCanvases(parts, gapPx) {
+  const w = Math.max(...parts.map(c => c.width));
+  const h = Math.round(parts.reduce((sum, c) => sum + c.height, 0) + gapPx * (parts.length - 1));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#EFEBE2'; ctx.fillRect(0, 0, w, h);
+  let y = 0;
+  for (const c of parts) { ctx.drawImage(c, 0, y); y += c.height + gapPx; }
+  return cv;
+}
+
 async function download(kind) {
   const t = printTarget();
   if (!t) { alert('請先匯入報表，再下載。'); return; }
@@ -567,17 +579,36 @@ async function download(kind) {
       const { jsPDF } = window.jspdf;
       const units = printUnits(t.el);
       const groups = printGroups(units);
-      const W = 297, m = 6;                           // 頁寬固定為 A4 橫向寬度（mm），頁高依區塊調整
+      const W = 297, A4H = 210, m = 6, gap = 5;      // mm：A4 橫向 297×210，邊界 6，區塊間距 5
+      const avail = W - 2 * m, maxH = A4H - 2 * m;   // 內容寬、一張 A4 可放內容的高度
+      const SMALL = maxH * 0.6;                      // 高度不到 60% 的區塊才會和別的區塊併頁
+      const shots = [];
+      for (const group of groups) shots.push(await captureGroup(t.el, units, group));
+      const kN = avail / Math.min(...shots.map(c => c.width));   // 一般寬度的區塊：剛好放滿頁寬
+      // 某組區塊要用的比例：放得下最寬的那一塊（表格太寬時整頁縮小，不切割）
+      const fitK = (list) => Math.min(kN, avail / Math.max(...list.map(i => shots[i].width)));
+      const heightAt = (list, kp) => list.reduce((sum, i) => sum + shots[i].height, 0) * kp + gap * (list.length - 1);
+      const packable = (i) => shots[i].height * fitK([i]) <= SMALL;   // 不到 60% 頁高的區塊才併頁
+      // 小區塊依序併頁（每頁不超過一張 A4）；大區塊獨立一頁、頁高依內容調整
+      const pages = []; let cur = [];
+      const flush = () => { if (cur.length) pages.push({ idx: cur, fit: false }); cur = []; };
+      shots.forEach((c, i) => {
+        if (!packable(i)) { flush(); pages.push({ idx: [i], fit: true }); return; }
+        const cand = [...cur, i];
+        if (cur.length && heightAt(cand, fitK(cand)) > maxH) flush();
+        cur.push(i);
+      });
+      flush();
       let pdf = null;
-      for (const group of groups) {
-        const canvas = await captureGroup(t.el, units, group);
-        const k = (W - 2 * m) / canvas.width;         // 每個畫素對應的 mm
-        const imgH = canvas.height * k;
-        const H = imgH + 2 * m;
+      for (const { idx, fit } of pages) {
+        const parts = idx.map(i => shots[i]);
+        const kp = fitK(idx);
+        const H = fit ? heightAt(idx, kp) + 2 * m : A4H;
         const orient = W >= H ? 'landscape' : 'portrait';
+        const src = parts.length === 1 ? parts[0] : stackCanvases(parts, gap / kp);
         if (!pdf) pdf = new jsPDF({ orientation: orient, unit: 'mm', format: [W, H] });
         else pdf.addPage([W, H], orient);
-        pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, W - 2 * m, imgH);
+        pdf.addImage(src.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, src.width * kp, src.height * kp);
       }
       await saveFile(base + '.pdf', new Blob([pdf.output('arraybuffer')], { type: 'application/pdf' }));
     }
