@@ -81,6 +81,8 @@
   .panel label { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:14px; }
   .panel input { width:110px; font:inherit; padding:6px 8px; border:1px solid var(--gold); border-radius:6px; text-align:right; }
   #viewSynth .bar { position:static; }
+  body.printing #honorPanel, body.printing nav.jump, body.printing #bcontrols,
+  body.printing #viewBranch > .bar, body.printing #viewSynth > .bar { display:none !important; }
   .finding { display:flex; gap:14px; align-items:flex-start; background:#fff; border:1px solid #DDD6C8; border-left:6px solid var(--gold); border-radius:10px; padding:12px 16px; margin:10px 0; }
   .finding.high { border-left-color:var(--red); }
   .finding.mid { border-left-color:var(--gold); }
@@ -109,9 +111,8 @@
   <span id="advCtl" class="ctlwrap">
     <label>分行 <input id="branchSearch" placeholder="輸入分行名稱或區域…" style="width:150px;font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--gold)"> <select id="branch"></select></label>
     <label class="up">匯入報表名稱：理專業績統計表日報<input id="file" type="file" accept=".xlsx"></label>
-    <button class="primary" id="btnPng">下載 PNG</button>
-    <button class="primary" id="btnPdf">下載 PDF</button>
   </span>
+  <span id="printCtl" class="ctlwrap"><button class="primary" id="btnPng">下載 PNG</button><button class="primary" id="btnPdf">下載 PDF</button></span>
   <div class="meta" id="meta"></div>
 </div>
 <div id="viewAdvisor">
@@ -489,11 +490,29 @@ function saveFile(filename, blob) {
   return Promise.resolve();
 }
 
+// 列印／下載：依目前分頁擷取整個畫面（理專、分行、綜合分析）
+function printTarget() {
+  if (TAB === 'branch') {
+    const b = BR.branches.find(x => x.code === $('bSelect').value);
+    return b ? { el: $('viewBranch'), label: '分行比較', name: b.name, date: BR.report_date } : null;
+  }
+  if (TAB === 'synth') {
+    const b = BR.branches.find(x => x.code === $('sSelect').value);
+    return b ? { el: $('viewSynth'), label: '綜合分析', name: b.name, date: BR.report_date } : null;
+  }
+  return (DATA && DATA.report_date) ? { el: $('viewAdvisor'), label: '理專業績', name: CURRENT, date: DATA.report_date } : null;
+}
+
 async function download(kind) {
-  const el = $('report');
-  const canvas = await html2canvas(el, { scale: 2, backgroundColor: '#FBF8F1' });
-  const base = `${CURRENT}_季責任額進度_${DATA.report_date}`;
+  const t = printTarget();
+  if (!t) { alert('請先匯入報表，再下載。'); return; }
+  const base = `${t.label}_${t.name}_${t.date}`.replace(/[\\/:*?"<>|]/g, '_');
+  document.body.classList.add('printing');
   try {
+    const canvas = await html2canvas(t.el, {
+      scale: t.el.scrollHeight > 6000 ? 1 : 2, backgroundColor: '#EFEBE2',
+      windowWidth: t.el.scrollWidth, scrollX: 0, scrollY: -window.scrollY,
+    });
     if (kind === 'png') {
       const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
       await saveFile(base + '.png', blob);
@@ -501,13 +520,23 @@ async function download(kind) {
       const { jsPDF } = window.jspdf;
       const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
       const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
-      const h = Math.min(ph, pw * canvas.height / canvas.width);
-      const w = h * canvas.width / canvas.height;
-      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (pw - w) / 2, 4, w, h);
+      const m = 6;                                    // 頁邊（mm）
+      const k = (pw - 2 * m) / canvas.width;          // 每個畫素對應的 mm
+      const sliceH = Math.floor((ph - 2 * m) / k);    // 每頁可放的畫素高度
+      for (let y = 0, page = 0; y < canvas.height; y += sliceH, page++) {
+        const h = Math.min(sliceH, canvas.height - y);
+        const part = document.createElement('canvas');
+        part.width = canvas.width; part.height = h;
+        part.getContext('2d').drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+        if (page > 0) pdf.addPage();
+        pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, pw - 2 * m, h * k);
+      }
       await saveFile(base + '.pdf', new Blob([pdf.output('arraybuffer')], { type: 'application/pdf' }));
     }
   } catch (e) {
-    if (e && e.code !== 'declined') alert('下載失敗：' + (e.message || e.code || '未知錯誤'));
+    alert('下載失敗：' + (e && e.message ? e.message : '未知錯誤'));
+  } finally {
+    document.body.classList.remove('printing');
   }
 }
 
@@ -1110,7 +1139,7 @@ function synthRender() {
   const notes = `<div class="notes">資料對照：分行檔理專 ${b.advisors} 人；${dataNote}。${scopeNote}<br>
     判讀門檻（例如 50%、30%、正負 5 個百分點）是預設值，用來排出優先順序，不是考核標準。</div>`;
   box.innerHTML = `<div class="head"><h2>${b.name}｜${b.class || '—'} 類｜${b.area}</h2>
-    <div class="sub">理專 ${b.advisors} 人　AUM ${b.aum.toFixed(1)} 億　ROA ${b.roa ? b.roa.toFixed(2) + '%' : '—'}</div></div>
+    <div class="sub">理專 ${b.advisors} 人　AUM ${b.aum.toFixed(1)} 億　ROA ${b.roa ? b.roa.toFixed(2) + '%' : '—'}　資料日 ${BR.report_date}</div></div>
     ${cards}
     <div class="panel section"><h2>觀察點與建議</h2><div class="sub">依優先順序排列：優先處理 → 留意 → 參考 → 做得好。</div>${F.map(card).join('')}</div>
     ${watch}${notes}`;
