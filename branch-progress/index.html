@@ -503,33 +503,81 @@ function printTarget() {
   return (DATA && DATA.report_date) ? { el: $('viewAdvisor'), label: '理專業績', name: CURRENT, date: DATA.report_date } : null;
 }
 
+// 一頁一區塊：每個完整的區塊（表格、圖、面板）都放在同一頁，不切斷；頁面高度依內容調整
+function printUnits(view) {
+  const out = [];
+  for (const el of [...view.children]) {
+    if (el.id === 'bcontent' || el.id === 'scontent') out.push(...el.children);
+    else out.push(el);
+  }
+  return out.filter(el => el.offsetHeight > 0 && getComputedStyle(el).display !== 'none');
+}
+function printGroups(units) {
+  const isStart = (el) => el.id === 'report' || el.classList.contains('panel');
+  const groups = []; let pending = [];
+  for (const el of units) {
+    if (isStart(el)) { groups.push([...pending, el]); pending = []; }
+    else pending.push(el);
+  }
+  if (pending.length) { if (groups.length) groups[groups.length - 1].push(...pending); else groups.push(pending); }
+  return groups;
+}
+// 擷取一個畫面：寬表格（原本放在可捲動的容器內）會展開成完整寬度，不會被裁掉
+async function snap(view, scale) {
+  const scrollers = [...view.querySelectorAll('*')].filter(e => {
+    const o = getComputedStyle(e).overflowX;
+    return (o === 'auto' || o === 'scroll') && e.offsetParent !== null;
+  });
+  const saved = scrollers.map(e => [e, e.style.overflow]);
+  scrollers.forEach(e => { e.style.overflow = 'visible'; });
+  try {
+    // 寬度取「實際最右邊的元素」，包含超出容器的表格
+    const left = view.getBoundingClientRect().left;
+    let right = view.getBoundingClientRect().right;
+    view.querySelectorAll('*').forEach(e => { if (e.offsetParent !== null) right = Math.max(right, e.getBoundingClientRect().right); });
+    const width = Math.ceil(Math.max(view.scrollWidth, right - left));
+    // windowWidth 保持與螢幕相同，版面才會和畫面一致；width 只是把畫布延伸到最右邊的表格
+    return await html2canvas(view, { scale, width, windowWidth: window.innerWidth, backgroundColor: '#EFEBE2', scrollX: 0, scrollY: -window.scrollY });
+  } finally {
+    saved.forEach(([e, v]) => { e.style.overflow = v; });
+  }
+}
+// 只擷取指定的區塊：其他區塊暫時隱藏
+async function captureGroup(view, units, group) {
+  const hidden = [];
+  for (const el of units) if (!group.includes(el)) { hidden.push([el, el.style.display]); el.style.display = 'none'; }
+  try {
+    return await snap(view, 2);
+  } finally {
+    for (const [el, d] of hidden) el.style.display = d;
+  }
+}
+
 async function download(kind) {
   const t = printTarget();
   if (!t) { alert('請先匯入報表，再下載。'); return; }
   const base = `${t.label}_${t.name}_${t.date}`.replace(/[\\/:*?"<>|]/g, '_');
   document.body.classList.add('printing');
   try {
-    const canvas = await html2canvas(t.el, {
-      scale: t.el.scrollHeight > 6000 ? 1 : 2, backgroundColor: '#EFEBE2',
-      windowWidth: t.el.scrollWidth, scrollX: 0, scrollY: -window.scrollY,
-    });
     if (kind === 'png') {
+      const canvas = await snap(t.el, t.el.scrollHeight > 6000 ? 1 : 2);
       const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
       await saveFile(base + '.png', blob);
     } else {
       const { jsPDF } = window.jspdf;
-      const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-      const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
-      const m = 6;                                    // 頁邊（mm）
-      const k = (pw - 2 * m) / canvas.width;          // 每個畫素對應的 mm
-      const sliceH = Math.floor((ph - 2 * m) / k);    // 每頁可放的畫素高度
-      for (let y = 0, page = 0; y < canvas.height; y += sliceH, page++) {
-        const h = Math.min(sliceH, canvas.height - y);
-        const part = document.createElement('canvas');
-        part.width = canvas.width; part.height = h;
-        part.getContext('2d').drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
-        if (page > 0) pdf.addPage();
-        pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, pw - 2 * m, h * k);
+      const units = printUnits(t.el);
+      const groups = printGroups(units);
+      const W = 297, m = 6;                           // 頁寬固定為 A4 橫向寬度（mm），頁高依區塊調整
+      let pdf = null;
+      for (const group of groups) {
+        const canvas = await captureGroup(t.el, units, group);
+        const k = (W - 2 * m) / canvas.width;         // 每個畫素對應的 mm
+        const imgH = canvas.height * k;
+        const H = imgH + 2 * m;
+        const orient = W >= H ? 'landscape' : 'portrait';
+        if (!pdf) pdf = new jsPDF({ orientation: orient, unit: 'mm', format: [W, H] });
+        else pdf.addPage([W, H], orient);
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, W - 2 * m, imgH);
       }
       await saveFile(base + '.pdf', new Blob([pdf.output('arraybuffer')], { type: 'application/pdf' }));
     }
