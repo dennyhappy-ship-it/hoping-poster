@@ -166,8 +166,10 @@ tr.netrow td{font-weight:700;background:#FFF8E1;color:#1F4E78}
     <label>USD 匯率（1 USD = 台幣）<input type="number" min="0" step="any" id="p2Fx" placeholder="例：31.5"></label>
   </div>
   <div class="info" style="margin-top:10px">
-    <label>投資部位<span style="display:flex;gap:6px"><input type="number" min="0" step="any" id="p2Inv" style="flex:1;min-width:0" placeholder="投資部位總額"><select id="p2InvCur"><option>TWD</option><option>USD</option></select></span></label>
-    <label>負債總額（選填，沒有可留空）<span style="display:flex;gap:6px"><input type="number" min="0" step="any" id="p2Debt" style="flex:1;min-width:0" placeholder="例：房貸"><select id="p2DebtCur"><option>TWD</option><option>USD</option></select></span></label>
+    <label>投資部位<span style="display:flex;gap:6px"><input type="number" min="0" step="any" id="p2Inv" style="flex:1;min-width:0" placeholder="投資部位總額"><select id="p2InvCur"><option>TWD</option><option>USD</option></select></span>
+      <span class="chk-on"><input type="checkbox" id="p2InvAuto"> 套用第一頁商品投入金額加總</span></label>
+    <label>負債總額（沒有可留空）<span style="display:flex;gap:6px"><input type="number" min="0" step="any" id="p2Debt" style="flex:1;min-width:0" placeholder="例：房貸"><select id="p2DebtCur"><option>TWD</option><option>USD</option></select></span>
+      <span class="chk-on"><input type="checkbox" id="p2DebtAuto"> 套用第一頁借款成本本金加總</span></label>
   </div>
   <p class="note">年淨現金流取自第一頁的試算結果（依第一頁「扣除借款成本」設定）。美金金額以上方 USD 匯率折合台幣計算，與第一頁共用同一匯率。</p>
 </section>
@@ -406,6 +408,7 @@ function renderReport(){
     (S.fxDate ? `（基準日 ${S.fxDate.replace(/-/g,"/")}）` : "") +
     (D.show === "USD" ? "。折合美金 = 折合台幣 ÷ USD 匯率。" : "") +
     (D.useCost ? `　借款成本：${D.costs.map(x => `${x.c.name} ${num(x.c.amount).toLocaleString("en-US")} ${x.c.cur} × ${num(x.c.rate)}%`).join("；")}，每月利息合計 ${fmt(D.costM)}（${D.show}）。` : "");
+  if (typeof p2Render === "function") p2Render();   // 第二頁跟著第一頁金額更新
 }
 
 function renderChart(cols, u, isNet){
@@ -548,7 +551,13 @@ renderAll();
 <script>
 /* ---------- 第二頁：淨現金流保單規劃分析 ---------- */
 const P2KEY = "cashflow-plan-v1";
-const P2DEF = {prem:"", years:"", prot:"", inv:"", invCur:"TWD", debt:"", debtCur:"TWD"};
+const P2DEF = {prem:"", years:"", prot:"", inv:"", invCur:"TWD", invAuto:true, debt:"", debtCur:"TWD", debtAuto:true};
+// 折合台幣加總：[金額, 幣別] 陣列，回傳 {v: 台幣合計, miss: 缺匯率筆數}
+function autoSum(pairs){
+  let v = 0, miss = 0;
+  pairs.forEach(([a, cur]) => { const x = num(a); if (x <= 0) return; const f = fx(cur); if (f > 0) v += x * f; else miss++; });
+  return {v, miss};
+}
 let P = (() => { try { return Object.assign({}, P2DEF, JSON.parse(localStorage.getItem(P2KEY)) || {}); } catch (e) { return Object.assign({}, P2DEF); } })();
 function p2Save(){ try { localStorage.setItem(P2KEY, JSON.stringify(P)); } catch (e) {} }
 const money = n => Math.round(n).toLocaleString("en-US");
@@ -570,18 +579,34 @@ function p2Calc(){
   const usd = num(S.fx.USD);
   const netAnnual = D.annual - (D.useCost ? D.costM * 12 : 0);
   const prem = num(P.prem), years = num(P.years), prot = num(P.prot);
-  const invTWD = num(P.inv) * (P.invCur === "USD" ? usd : 1);
-  const debtTWD = num(P.debt) * (P.debtCur === "USD" ? usd : 1);
+  const invTWD = P.invAuto ? autoSum(S.rows.map(r => [r.amount, r.cur])).v : num(P.inv) * (P.invCur === "USD" ? usd : 1);
+  const debtTWD = P.debtAuto ? autoSum(S.costs.map(c => [c.amount, c.cur])).v : num(P.debt) * (P.debtCur === "USD" ? usd : 1);
   return {usd, netAnnual, useCost: D.useCost, prem, years, prot, invTWD, debtTWD,
           premTWD: prem * usd, protTWD: prot * usd};
 }
 
+// 套用第一頁金額時，欄位顯示加總並鎖定；取消勾選才可自行輸入
+function p2Sync(){
+  const inv = document.getElementById("p2Inv"), invCur = document.getElementById("p2InvCur");
+  const debt = document.getElementById("p2Debt"), debtCur = document.getElementById("p2DebtCur");
+  document.getElementById("p2InvAuto").checked = !!P.invAuto;
+  document.getElementById("p2DebtAuto").checked = !!P.debtAuto;
+  if (P.invAuto){ inv.value = Math.round(autoSum(S.rows.map(r => [r.amount, r.cur])).v); invCur.value = "TWD"; }
+  if (P.debtAuto){ debt.value = Math.round(autoSum(S.costs.map(c => [c.amount, c.cur])).v); debtCur.value = "TWD"; }
+  inv.disabled = invCur.disabled = !!P.invAuto;
+  debt.disabled = debtCur.disabled = !!P.debtAuto;
+}
+
 function p2Render(){
+  p2Sync();
   const c = p2Calc();
   const warns = [];
   if (c.usd <= 0) warns.push("請填入 USD 匯率，才能折合台幣計算。");
   if (c.netAnnual <= 0) warns.push("第一頁年淨現金流為零或為負，無法計算保費占比；請先完成第一頁的配息試算。");
   if (c.prem > 0 && c.years <= 0) warns.push("請填入繳費年數。");
+  const mi = autoSum(S.rows.map(r => [r.amount, r.cur])).miss, md = autoSum(S.costs.map(x => [x.amount, x.cur])).miss;
+  if (P.invAuto && mi) warns.push(`第一頁有 ${mi} 筆商品未填匯率，未計入投資部位。`);
+  if (P.debtAuto && md) warns.push(`第一頁有 ${md} 筆借款本金未填匯率，未計入負債。`);
   document.getElementById("p2Warn").innerHTML = warns.map(esc).join("<br>");
 
   const pPrem = c.netAnnual > 0 && c.premTWD > 0 ? c.premTWD / c.netAnnual * 100 : null;
@@ -614,6 +639,16 @@ function p2Render(){
   const el = document.getElementById(id);
   el.value = P[k] ?? "";
   el.addEventListener("input", () => { P[k] = el.value; p2Save(); p2Render(); });
+});
+document.getElementById("p2InvAuto").addEventListener("change", e => {
+  P.invAuto = e.target.checked;
+  if (!P.invAuto){ P.inv = document.getElementById("p2Inv").value; P.invCur = document.getElementById("p2InvCur").value; }
+  p2Save(); p2Render();
+});
+document.getElementById("p2DebtAuto").addEventListener("change", e => {
+  P.debtAuto = e.target.checked;
+  if (!P.debtAuto){ P.debt = document.getElementById("p2Debt").value; P.debtCur = document.getElementById("p2DebtCur").value; }
+  p2Save(); p2Render();
 });
 ["p2InvCur","p2DebtCur"].forEach(id => {
   const k = {p2InvCur:"invCur", p2DebtCur:"debtCur"}[id];
