@@ -57,6 +57,11 @@ tr.costrow td{color:#8B1A1A;background:#FDF2F2}
 tr.netrow td{font-weight:700;background:#FFF8E1;color:#1F4E78}
 .note{font-size:12px;color:#666;line-height:1.7;margin-top:10px}
 .disc{font-size:11.5px;color:#555;line-height:1.7;margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.tabs{display:flex;gap:4px;background:#fff;border-bottom:1px solid var(--line);padding:0 18px;overflow-x:auto}
+.tabs button{border:none;border-bottom:3px solid transparent;border-radius:0;padding:12px 16px;background:none;color:#555;font-size:15px;white-space:nowrap}
+.tabs button.on{color:var(--g);border-bottom-color:var(--g);font-weight:700}
+.p2-res td{text-align:right}
+.p2-res td:first-child{text-align:left}
 @media (max-width:800px){.info,.cards{grid-template-columns:repeat(2,1fr)}}
 @media print{
   @page{size:A4 landscape;margin:10mm}
@@ -77,7 +82,11 @@ tr.netrow td{font-weight:700;background:#FFF8E1;color:#1F4E78}
     <p>多幣別輸入、自行輸入匯率，現金流可切換折合台幣／美金，可下載 PDF</p>
   </div>
 </header>
-<main>
+<nav class="tabs noprint">
+  <button data-page="1" class="on">第一頁：配息現金流試算</button>
+  <button data-page="2">第二頁：淨現金流保單規劃分析</button>
+</nav>
+<main id="page1">
 
 <section class="noprint">
   <h2>一、商品輸入</h2>
@@ -144,6 +153,31 @@ tr.netrow td{font-weight:700;background:#FFF8E1;color:#1F4E78}
 
   <div class="disc" id="fxLine"></div>
   <div class="disc">【重要聲明】本表依假設之年化配息率與參考匯率試算，僅供規劃參考，不代表未來實際配息或報酬之保證。基金配息來源可能為本金，實際配息金額、頻率與發放日以各商品公告為準；外幣商品另有匯率風險，折合金額將隨匯率變動。投資前請詳閱商品說明書及風險預告書。</div>
+</section>
+</main>
+
+<main id="page2" hidden>
+<section>
+  <h2>淨現金流保單規劃分析</h2>
+  <div class="info">
+    <label>年繳保費（美金）<input type="number" min="0" step="any" id="p2Prem" placeholder="例：50000"></label>
+    <label>繳費年數<input type="number" min="1" max="30" step="1" id="p2Years" placeholder="例：6"></label>
+    <label>至 85 歲之保障（美金）<input type="number" min="0" step="any" id="p2Prot" placeholder="由建議書輸入"></label>
+    <label>USD 匯率（1 USD = 台幣）<input type="number" min="0" step="any" id="p2Fx" placeholder="例：31.5"></label>
+  </div>
+  <div class="info" style="margin-top:10px">
+    <label>投資部位<span style="display:flex;gap:6px"><input type="number" min="0" step="any" id="p2Inv" style="flex:1;min-width:0" placeholder="投資部位總額"><select id="p2InvCur"><option>TWD</option><option>USD</option></select></span></label>
+    <label>負債總額（選填，沒有可留空）<span style="display:flex;gap:6px"><input type="number" min="0" step="any" id="p2Debt" style="flex:1;min-width:0" placeholder="例：房貸"><select id="p2DebtCur"><option>TWD</option><option>USD</option></select></span></label>
+  </div>
+  <p class="note">年淨現金流取自第一頁的試算結果（依第一頁「扣除借款成本」設定）。美金金額以上方 USD 匯率折合台幣計算，與第一頁共用同一匯率。</p>
+</section>
+
+<section>
+  <h2>分析結果</h2>
+  <div id="p2Warn" class="warn" style="margin-bottom:10px"></div>
+  <div class="cards" id="p2Cards"></div>
+  <div class="scroll" style="margin-top:14px"><table class="p2-res" id="p2Table"></table></div>
+  <div class="disc">【重要聲明】本頁為依輸入數字之試算，僅供規劃參考。保障金額以保險公司建議書及保單條款為準；淨現金流為第一頁假設之配息試算，不代表未來實際配息之保證。保險商品有其費用與責任，投資前請詳閱商品說明書及風險預告書。</div>
 </section>
 </main>
 
@@ -510,6 +544,89 @@ function syncInfo(){
 }
 syncInfo();
 renderAll();
+</script>
+<script>
+/* ---------- 第二頁：淨現金流保單規劃分析 ---------- */
+const P2KEY = "cashflow-plan-v1";
+const P2DEF = {prem:"", years:"", prot:"", inv:"", invCur:"TWD", debt:"", debtCur:"TWD"};
+let P = (() => { try { return Object.assign({}, P2DEF, JSON.parse(localStorage.getItem(P2KEY)) || {}); } catch (e) { return Object.assign({}, P2DEF); } })();
+function p2Save(){ try { localStorage.setItem(P2KEY, JSON.stringify(P)); } catch (e) {} }
+const money = n => Math.round(n).toLocaleString("en-US");
+const pctTxt = v => v === null ? "—" : v.toFixed(1) + "%";
+
+function showPage(n){
+  document.getElementById("page1").hidden = n !== 1;
+  document.getElementById("page2").hidden = n !== 2;
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", Number(b.dataset.page) === n));
+  if (n === 2) p2Render();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => showPage(Number(b.dataset.page))));
+
+function p2Calc(){
+  // 第一頁淨現金流以台幣計算（暫時切換顯示幣別，計算後還原）
+  const keep = S.show; S.show = "TWD";
+  let D; try { D = compute(); } finally { S.show = keep; }
+  const usd = num(S.fx.USD);
+  const netAnnual = D.annual - (D.useCost ? D.costM * 12 : 0);
+  const prem = num(P.prem), years = num(P.years), prot = num(P.prot);
+  const invTWD = num(P.inv) * (P.invCur === "USD" ? usd : 1);
+  const debtTWD = num(P.debt) * (P.debtCur === "USD" ? usd : 1);
+  return {usd, netAnnual, useCost: D.useCost, prem, years, prot, invTWD, debtTWD,
+          premTWD: prem * usd, protTWD: prot * usd};
+}
+
+function p2Render(){
+  const c = p2Calc();
+  const warns = [];
+  if (c.usd <= 0) warns.push("請填入 USD 匯率，才能折合台幣計算。");
+  if (c.netAnnual <= 0) warns.push("第一頁年淨現金流為零或為負，無法計算保費占比；請先完成第一頁的配息試算。");
+  if (c.prem > 0 && c.years <= 0) warns.push("請填入繳費年數。");
+  document.getElementById("p2Warn").innerHTML = warns.map(esc).join("<br>");
+
+  const pPrem = c.netAnnual > 0 && c.premTWD > 0 ? c.premTWD / c.netAnnual * 100 : null;
+  const pInv  = c.invTWD > 0 && c.protTWD > 0 ? c.protTWD / c.invTWD * 100 : null;
+  const hasDebt = c.debtTWD > 0;
+  const pDebt = hasDebt && c.protTWD > 0 ? c.protTWD / c.debtTWD * 100 : null;
+
+  document.getElementById("p2Cards").innerHTML = `
+    <div class="card"><span>年保費占年淨現金流</span><b>${pctTxt(pPrem)}</b></div>
+    <div class="card"><span>85 歲保障占投資部位</span><b>${pctTxt(pInv)}</b></div>
+    ${hasDebt ? `<div class="card"><span>85 歲保障占負債</span><b>${pctTxt(pDebt)}</b></div>` : ""}
+    <div class="card"><span>總繳保費（美金）</span><b>${money(c.prem * c.years)}</b></div>`;
+
+  const row = (label, twd, pct, cls="") => `<tr class="${cls}"><td>${label}</td><td>${twd}</td><td><b>${pct}</b></td></tr>`;
+  document.getElementById("p2Table").innerHTML = `
+    <thead><tr><th>項目</th><th>金額（台幣）</th><th>占比</th></tr></thead>
+    <tbody>
+      ${row(`年保費（${money(c.prem)} 美金，繳 ${c.years || "—"} 年）`, money(c.premTWD), pPrem === null ? "—" : `占年淨現金流 ${pctTxt(pPrem)}`)}
+      ${row("第一頁年淨現金流" + (c.useCost ? "（已扣借款成本）" : ""), money(c.netAnnual), "—")}
+      ${row(`至 85 歲保障（${money(c.prot)} 美金）`, money(c.protTWD), pInv === null ? "—" : `占投資部位 ${pctTxt(pInv)}`)}
+      ${row("投資部位", money(c.invTWD), "—")}
+      ${hasDebt ? row("負債總額", money(c.debtTWD), "—") : ""}
+      ${hasDebt ? row("85 歲保障占負債", "—", pctTxt(pDebt)) : ""}
+    </tbody>`;
+}
+
+// 綁定輸入
+["p2Prem","p2Years","p2Prot","p2Inv","p2Debt"].forEach(id => {
+  const k = {p2Prem:"prem", p2Years:"years", p2Prot:"prot", p2Inv:"inv", p2Debt:"debt"}[id];
+  const el = document.getElementById(id);
+  el.value = P[k] ?? "";
+  el.addEventListener("input", () => { P[k] = el.value; p2Save(); p2Render(); });
+});
+["p2InvCur","p2DebtCur"].forEach(id => {
+  const k = {p2InvCur:"invCur", p2DebtCur:"debtCur"}[id];
+  const el = document.getElementById(id);
+  el.value = P[k];
+  el.addEventListener("change", () => { P[k] = el.value; p2Save(); p2Render(); });
+});
+const p2Fx = document.getElementById("p2Fx");
+p2Fx.value = S.fx.USD ?? "";
+p2Fx.addEventListener("input", () => {
+  S.fx.USD = p2Fx.value; save(); refreshChecks(); renderFx(); renderReport(); p2Render();
+});
+p2Render();
 </script>
 </body>
 </html>
