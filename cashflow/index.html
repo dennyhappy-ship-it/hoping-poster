@@ -181,6 +181,17 @@ tr.netrow td{font-weight:700;background:#FFF8E1;color:#1F4E78}
   <div class="scroll" style="margin-top:14px"><table class="p2-res" id="p2Table"></table></div>
   <div class="disc">【重要聲明】本頁為依輸入數字之試算，僅供規劃參考。保障金額以保險公司建議書及保單條款為準；淨現金流為第一頁假設之配息試算，不代表未來實際配息之保證。保險商品有其費用與責任，投資前請詳閱商品說明書及風險預告書。</div>
 </section>
+
+<section>
+  <h2>保費後剩餘現金流</h2>
+  <div class="cards" id="p2Left"></div>
+</section>
+
+<section>
+  <h2>保障占比圖</h2>
+  <div id="p2Pie"></div>
+  <p class="note">圓餅圖各塊大小依「保障占投資部位」與「保障占負債」的百分比比例繪製，標示的數字為實際百分比。兩者分母不同，圖形僅供比較，數字以標示為準。</p>
+</section>
 </main>
 
 <script>
@@ -631,6 +642,48 @@ function p2Render(){
       ${hasDebt ? row("負債總額", money(c.debtTWD), "—") : ""}
       ${hasDebt ? row("85 歲保障占負債", "—", pctTxt(pDebt)) : ""}
     </tbody>`;
+
+  // 保費後剩餘現金流（卡片）
+  const left = c.netAnnual - c.premTWD;
+  const leftTxt = v => (Math.round(v) < 0 ? "-" : "") + money(Math.abs(v));
+  const leftCls = v => Math.round(v) < 0 ? "neg" : "";
+  const usdTxt = v => c.usd > 0 ? `約 US$ ${leftTxt(v / c.usd)}` : "需填 USD 匯率";
+  document.getElementById("p2Left").innerHTML = c.netAnnual > 0 && c.premTWD > 0 ? `
+    <div class="card"><span>每月剩餘現金流（NT$）</span><b class="${leftCls(left / 12)}">${leftTxt(left / 12)}</b></div>
+    <div class="card"><span>每年剩餘現金流（NT$）</span><b class="${leftCls(left)}">${leftTxt(left)}</b></div>
+    <div class="card"><span>每月剩餘（美金）</span><b class="${leftCls(left / 12)}" style="font-size:20px">${usdTxt(left / 12)}</b></div>
+    <div class="card"><span>每年剩餘（美金）</span><b class="${leftCls(left)}" style="font-size:20px">${usdTxt(left)}</b></div>`
+    : `<div class="hint" style="grid-column:1/-1;padding:16px;text-align:center">請先輸入年繳保費，且第一頁年淨現金流需大於零。</div>`;
+
+  // 保障占比圓餅圖
+  const slices = [];
+  if (pInv !== null) slices.push({label: "保障占投資部位", value: pInv, text: pctTxt(pInv), color: "#1F4E78"});
+  if (pDebt !== null) slices.push({label: "保障占負債", value: pDebt, text: pctTxt(pDebt), color: "#70AD47"});
+  document.getElementById("p2Pie").innerHTML = slices.length
+    ? p2Pie(slices)
+    : `<div class="hint" style="padding:30px;text-align:center">請輸入投資部位或負債，並填入 85 歲保障金額。</div>`;
+}
+
+function p2Pie(slices){
+  const total = slices.reduce((a, s) => a + s.value, 0);
+  const cx = 120, cy = 120, r = 110;
+  let a0 = -Math.PI / 2, paths = "";
+  slices.forEach(s => {
+    const frac = s.value / total;
+    if (frac <= 0) return;
+    if (frac >= 0.9999){ paths += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${s.color}"/>`; return; }
+    const a1 = a0 + frac * 2 * Math.PI;
+    const x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0);
+    const x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
+    paths += `<path d="M${cx},${cy} L${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${frac > 0.5 ? 1 : 0} 1 ${x1.toFixed(2)},${y1.toFixed(2)} Z" fill="${s.color}" stroke="#fff" stroke-width="2"/>`;
+    a0 = a1;
+  });
+  const legend = slices.map(s => `<div style="display:flex;align-items:center;gap:8px;margin:8px 0;font-size:15px">
+      <span style="width:14px;height:14px;border-radius:3px;background:${s.color};display:inline-block"></span>
+      <span>${esc(s.label)}：<b>${esc(s.text)}</b></span></div>`).join("");
+  return `<div style="display:flex;gap:32px;align-items:center;justify-content:center;flex-wrap:wrap">
+    <svg viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="保障占比圓餅圖">${paths}</svg>
+    <div>${legend}</div></div>`;
 }
 
 // 綁定輸入
