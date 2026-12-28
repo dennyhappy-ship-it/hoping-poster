@@ -190,7 +190,7 @@ tr.netrow td{font-weight:700;background:#FFF8E1;color:#1F4E78}
 <section>
   <h2>保障占比圖</h2>
   <div id="p2Pie"></div>
-  <p class="note">圓餅圖各塊大小依「保障占投資部位」與「保障占負債」的百分比比例繪製，標示的數字為實際百分比。兩者分母不同，圖形僅供比較，數字以標示為準。</p>
+  <p class="note">左圖為保障占投資部位的比例，右圖為保障占負債的比例，兩張圖各自計算。藍色為保障，其餘部分為灰色；保障超過該部位時整圓為藍色，並標示超過提醒。</p>
 </section>
 </main>
 
@@ -655,18 +655,23 @@ function p2Render(){
     <div class="card"><span>每年剩餘（美金）</span><b class="${leftCls(left)}" style="font-size:20px">${usdTxt(left)}</b></div>`
     : `<div class="hint" style="grid-column:1/-1;padding:16px;text-align:center">請先輸入年繳保費，且第一頁年淨現金流需大於零。</div>`;
 
-  // 保障占比圓餅圖
-  const slices = [];
-  if (pInv !== null) slices.push({label: "保障占投資部位", value: pInv, text: pctTxt(pInv), color: "#1F4E78"});
-  if (pDebt !== null) slices.push({label: "保障占負債", value: pDebt, text: pctTxt(pDebt), color: "#70AD47"});
-  document.getElementById("p2Pie").innerHTML = slices.length
-    ? p2Pie(slices)
+  // 兩張獨立圓餅圖：各自代表「保障占投資部位」「保障占負債」
+  const pies = [];
+  if (pInv !== null) pies.push(p2Pie("保障占投資部位", "其餘投資部位", pInv));
+  if (hasDebt && pDebt !== null) pies.push(p2Pie("保障占負債", "其餘負債", pDebt));
+  document.getElementById("p2Pie").innerHTML = pies.length
+    ? `<div style="display:flex;gap:24px;flex-wrap:wrap;justify-content:space-around">${pies.join("")}</div>`
     : `<div class="hint" style="padding:30px;text-align:center">請輸入投資部位或負債，並填入 85 歲保障金額。</div>`;
 }
 
-function p2Pie(slices){
-  const total = slices.reduce((a, s) => a + s.value, 0);
-  const cx = 120, cy = 120, r = 110;
+// 單一圓餅圖：保障占比 pct（%）。保障超過 100% 時整圓顯示為保障。
+function p2Pie(title, restLabel, pct){
+  const part = Math.min(Math.max(pct, 0), 100), rest = 100 - part;
+  const slices = [
+    {label: "保障", value: part, text: pctTxt(pct), color: "#1F4E78"},
+    {label: restLabel, value: rest, text: pctTxt(rest), color: "#C9D6E3"},
+  ];
+  const total = 100, cx = 120, cy = 120, r = 110;
   let a0 = -Math.PI / 2, paths = "";
   slices.forEach(s => {
     const frac = s.value / total;
@@ -678,12 +683,14 @@ function p2Pie(slices){
     paths += `<path d="M${cx},${cy} L${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${frac > 0.5 ? 1 : 0} 1 ${x1.toFixed(2)},${y1.toFixed(2)} Z" fill="${s.color}" stroke="#fff" stroke-width="2"/>`;
     a0 = a1;
   });
-  const legend = slices.map(s => `<div style="display:flex;align-items:center;gap:8px;margin:8px 0;font-size:15px">
+  const legend = slices.map(s => `<div style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:15px">
       <span style="width:14px;height:14px;border-radius:3px;background:${s.color};display:inline-block"></span>
       <span>${esc(s.label)}：<b>${esc(s.text)}</b></span></div>`).join("");
-  return `<div style="display:flex;gap:32px;align-items:center;justify-content:center;flex-wrap:wrap">
-    <svg viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="保障占比圓餅圖">${paths}</svg>
-    <div>${legend}</div></div>`;
+  return `<div style="text-align:center;flex:1;min-width:280px">
+    <div style="font-weight:700;color:var(--g);font-size:16px;margin-bottom:8px">${esc(title)}</div>
+    <svg viewBox="0 0 240 240" width="220" height="220" role="img" aria-label="${esc(title)}" style="display:block;margin:0 auto">${paths}</svg>
+    <div style="display:inline-block;text-align:left;margin-top:8px">${legend}</div>
+    ${pct > 100 ? `<div class="warn">保障已超過${esc(title.replace("保障占", ""))}</div>` : ""}</div>`;
 }
 
 // 綁定輸入
