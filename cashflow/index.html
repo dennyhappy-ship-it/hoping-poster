@@ -57,9 +57,9 @@ tr.costrow td{color:#8B1A1A;background:#FDF2F2}
 tr.netrow td{font-weight:700;background:#FFF8E1;color:#1F4E78}
 .note{font-size:12px;color:#666;line-height:1.7;margin-top:10px}
 .disc{font-size:11.5px;color:#555;line-height:1.7;margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
-.tabs{display:flex;gap:4px;background:#fff;border-bottom:1px solid var(--line);padding:0 18px;overflow-x:auto}
-.tabs button{border:none;border-bottom:3px solid transparent;border-radius:0;padding:12px 16px;background:none;color:#555;font-size:15px;white-space:nowrap}
-.tabs button.on{color:var(--g);border-bottom-color:var(--g);font-weight:700}
+.tabs{display:flex;gap:10px;background:#EEF2F6;border-bottom:2px solid #9DB3C8;padding:10px 18px;overflow-x:auto}
+.tabs button{border:2px solid #9DB3C8;background:#fff;color:#1F4E78;border-radius:8px;padding:10px 18px;font-size:15px;white-space:nowrap}
+.tabs button.on{background:#1F4E78;border-color:#1F4E78;color:#fff;font-weight:700;box-shadow:0 2px 6px rgba(31,78,120,.35)}
 .p2-res td{text-align:right}
 .p2-res td:first-child{text-align:left}
 @media (max-width:800px){.info,.cards{grid-template-columns:repeat(2,1fr)}}
@@ -190,7 +190,7 @@ tr.netrow td{font-weight:700;background:#FFF8E1;color:#1F4E78}
 <section>
   <h2>保障占比圖</h2>
   <div id="p2Pie"></div>
-  <p class="note">左圖為保障占投資部位的比例，右圖為保障占負債的比例，兩張圖各自計算。藍色為保障，其餘部分為灰色；保障超過該部位時整圓為藍色，並標示超過提醒。</p>
+  <p class="note">左圖為保障占投資部位的比例，右圖為保障占負債的比例，兩張圖各自計算。橘色為保障佔該部位的比例，灰色為其餘部分；保障超過該部位時整圓為橘色，並標示超過提醒。</p>
 </section>
 </main>
 
@@ -668,8 +668,8 @@ function p2Render(){
 function p2Pie(title, restLabel, pct){
   const part = Math.min(Math.max(pct, 0), 100), rest = 100 - part;
   const slices = [
-    {label: "保障", value: part, text: pctTxt(pct), color: "#1F4E78"},
-    {label: restLabel, value: rest, text: pctTxt(rest), color: "#C9D6E3"},
+    {label: "保障", value: part, text: pctTxt(pct), color: "#E36C0A"},
+    {label: restLabel, value: rest, text: pctTxt(rest), color: "#E7E6E6", hideLegend: true},
   ];
   const total = 100, cx = 120, cy = 120, r = 110;
   let a0 = -Math.PI / 2, paths = "";
@@ -683,9 +683,9 @@ function p2Pie(title, restLabel, pct){
     paths += `<path d="M${cx},${cy} L${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${frac > 0.5 ? 1 : 0} 1 ${x1.toFixed(2)},${y1.toFixed(2)} Z" fill="${s.color}" stroke="#fff" stroke-width="2"/>`;
     a0 = a1;
   });
-  const legend = slices.map(s => `<div style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:15px">
+  const legend = slices.filter(s => !s.hideLegend).map(s => `<div style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:16px">
       <span style="width:14px;height:14px;border-radius:3px;background:${s.color};display:inline-block"></span>
-      <span>${esc(s.label)}：<b>${esc(s.text)}</b></span></div>`).join("");
+      <span>${esc(s.label)}：<b style="color:#B85400">${esc(s.text)}</b></span></div>`).join("");
   return `<div style="text-align:center;flex:1;min-width:280px">
     <div style="font-weight:700;color:var(--g);font-size:16px;margin-bottom:8px">${esc(title)}</div>
     <svg viewBox="0 0 240 240" width="220" height="220" role="img" aria-label="${esc(title)}" style="display:block;margin:0 auto">${paths}</svg>
